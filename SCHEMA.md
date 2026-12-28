@@ -58,6 +58,27 @@ A reader without current chain heights refuses the intent (`need_chain_heights`)
 guessing, and the gap is a constant — an intent cannot carry terms that switch off the check that
 protects whoever fills it.
 
+## Quotes
+
+A quote is a taker's signed answer to one intent: "lock to my key, refund to my address, by this
+deadline." It exists because the maker holds the secret, so the maker **picks** the taker. Without
+that choice, several takers could race one intent and both lock Bitcoin.
+
+The maker posts the intent (hash, `makerRefundAt`, amounts). A taker replies with a quote, signed
+with its EVM key over EIP-712 (`nuri-p2p`, version `1`): its BTC claim pubkey, its EVM refund
+address, `evmTimeoutBlock`, `takerRefundAt`, `validUntil`. It echoes `give`/`want` and the hash,
+so a quote cannot advertise a different deal than the intent it answers.
+
+The maker re-checks the timelock rule with its **own** chain heights, then locks BTC to the quote's
+claim pubkey. That on-chain lock is the commitment: every other taker backs off. Then the taker
+locks the EVM side, the maker claims it (revealing the secret), and the taker claims the BTC.
+
+On the board a quote is Nostr kind `38384` (intent kind + 1), tagged `k=quote`, `e=<intent id>`,
+`m=htlc-v1`. A reader refuses a quote whose signature is not its `by`, whose echo disagrees with the
+intent, that has expired, whose `evmTimeoutBlock` and `takerRefundAt` name different heights on the
+EVM leg, or whose deadlines fail the same timelock rule the intent must pass. A quote is a promise
+to trade, not escrow — the on-chain lock is the only binding step.
+
 ## Adding a method
 
 Write one file that registers `{ id, parse, describe }`. The board, the tests and the page do not
