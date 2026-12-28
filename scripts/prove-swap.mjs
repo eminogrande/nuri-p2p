@@ -44,8 +44,8 @@ const USDC = TOKENS.USDC;
 const execute = process.argv.includes("--execute");
 const refundMode = process.argv.includes("--refund");
 
-const BTC_SATS = BigInt(process.env.BTC_SATS ?? 50000);
-const BTC_FEE_SATS = BigInt(process.env.BTC_FEE_SATS ?? 1000);
+const BTC_SATS = BigInt(process.env.BTC_SATS ?? 10000);
+const BTC_FEE_SATS = BigInt(process.env.BTC_FEE_SATS ?? 300);
 const BTC_REFUND_BLOCKS = Number(process.env.BTC_REFUND_BLOCKS ?? 18);
 const USDC_AMOUNT = process.env.USDC_AMOUNT ?? "0.05";
 const USDC_UNITS = ethers.parseUnits(USDC_AMOUNT, USDC.decimals);
