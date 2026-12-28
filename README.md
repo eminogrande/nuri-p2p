@@ -87,9 +87,15 @@ sitting in the witness for anyone to read. That is the mechanism: the same SHA25
 `contracts/ERC20Swap.sol` on Base, so revealing the secret to take the Bitcoin also opens the
 EVM side. Neither peer can take both.
 
-Still missing: the two halves driven as one swap (`scripts/prove-swap.mjs`), and mainnet.
-Reproduce the Bitcoin half with `node scripts/prove-btc.mjs` — it costs nothing and broadcasts
-nothing until `--execute`.
+Still missing: nothing blocking the next proof — `scripts/prove-swap.mjs` drives both halves as one
+swap on mainnet (`npm run prove:swap`, dry by default, four keys plus `--execute`). What is not
+yet proven is that joined mainnet run itself. Reproduce the Bitcoin half alone with
+`node scripts/prove-btc.mjs` — it costs nothing and broadcasts nothing until `--execute`.
+
+**Two safety fixes made before mainnet, both load-bearing:** the recovery note now lives in
+gitignored `swaps/` instead of committed `proofs/` (a preimage in git is a preimage anyone can
+claim with), and a claim spends only the exact outpoint this run funded — an address can be reused
+once its script is public, and an output we did not create is not ours to spend.
 
 ## The page
 
@@ -147,7 +153,7 @@ src/settle-htlc.mjs      the Bitcoin method (parses, honestly not executable yet
 src/board.mjs       publish and read intents over Nostr, or as a file
 src/fill.mjs        check, simulate and execute a fill
 index.html          the whole product for a person, one file, works from file://
-test/               43 tests, 8 of them read Base for real
+test/               99 tests, the live ones read Base for real
 scripts/prove.mjs         one real swap, end to end, writes a proof
 scripts/prove-board.mjs   publishes an intent to public relays, reads it back
 scripts/prove-stale.mjs   the evil twin: proves a dead offer costs the taker nothing
@@ -159,7 +165,7 @@ SCHEMA.md           the intent format, so others can implement it
 
 ```sh
 npm install
-npm test               # 43 tests, 8 of them read Base for real
+npm test               # 99 tests, the live ones read Base for real
 npm run test:page      # the page in headless Chrome, offline
 npm run test:live      # the page against the real public relays
 npm run prove:board    # dry; add --publish to post to public relays

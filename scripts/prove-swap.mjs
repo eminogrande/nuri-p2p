@@ -47,7 +47,7 @@ const refundMode = process.argv.includes("--refund");
 const BTC_SATS = BigInt(process.env.BTC_SATS ?? 50000);
 const BTC_FEE_SATS = BigInt(process.env.BTC_FEE_SATS ?? 1000);
 const BTC_REFUND_BLOCKS = Number(process.env.BTC_REFUND_BLOCKS ?? 18);
-const USDC_AMOUNT = process.env.USDC_AMOUNT ?? "50";
+const USDC_AMOUNT = process.env.USDC_AMOUNT ?? "0.05";
 const USDC_UNITS = ethers.parseUnits(USDC_AMOUNT, USDC.decimals);
 const USDC_NUM = Number(USDC_UNITS); // swapKey/evm-htlc take a safe integer amount
 
@@ -321,6 +321,11 @@ const fundHtlc = (from, amount, to) => {
 };
 const fund = fundHtlc(spendable, BTC_SATS, lock.address);
 const fundTxid = await broadcast(BTC, hex(fund.extract()));
+const fundVout = fund.outputs.findIndex((o) => o.amount === BTC_SATS);
+if (fundVout < 0) fail("the funding transaction does not carry the lock output");
+// Only the output this run funded. Anything else at that address is not ours:
+// someone could reuse the address once the script is public.
+const isFundingUtxo = (u) => u.confirmed && u.txid === fundTxid && u.vout === fundVout && u.value === BTC_SATS;
 say(`\nmaker funded BTC: ${fundTxid}`);
 say(`waiting for the funding tx to confirm (mainnet, ~10 min per block)...`);
 const fundHeight = await waitForBtcTx(fundTxid, "BTC funding");
@@ -329,8 +334,8 @@ say("BTC funding confirmed in block", fundHeight);
 // --- taker checks the lock, then locks USDC ---------------------------------
 if (!verifyAddress(lock.address, terms, BTC)) fail("the locked address does not match the agreed terms.");
 if (back.hash !== secret.hash) fail("the locked script's hash is not the swap hash.");
-const lockedUtxos = (await utxos(BTC, lock.address)).filter((u) => u.confirmed);
-if (lockedUtxos.length !== 1 || lockedUtxos[0].value !== BTC_SATS) {
+const lockedUtxos = (await utxos(BTC, lock.address)).filter((u) => isFundingUtxo(u));
+if (lockedUtxos.length !== 1) {
   fail(`expected exactly one confirmed output of ${BTC_SATS} sats at the HTLC, saw ${lockedUtxos.length} (${lockedUtxos.map((u) => u.value).join(",")}).`);
 }
 const tipBeforeLock = await btcTipHeight(BTC);
@@ -445,7 +450,7 @@ if (!revealed) fail("the maker's transaction was not a claim; no secret found in
 if (revealed.replace(/^0x/, "").toLowerCase() !== secret.preimage) fail("the secret revealed on Base is not the one that unlocks the BTC HTLC.");
 say("taker read the secret from Base:", revealed);
 
-const claimUtxos = (await utxos(BTC, lock.address)).filter((u) => u.confirmed);
+const claimUtxos = (await utxos(BTC, lock.address)).filter((u) => isFundingUtxo(u));
 if (claimUtxos.length !== 1) fail(`expected one confirmed BTC output at the HTLC to claim, saw ${claimUtxos.length}.`);
 const btcC = btcClaimTx({
   chain: BTC, script: lock.script, utxos: claimUtxos, to: takerBtcAddr,

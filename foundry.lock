@@ -10,5 +10,8 @@
       "name": "v1.16.2",
       "rev": "bf647bd6046f2f7da30d0c2bf435e5c76a780c1b"
     }
+  },
+  "lib/openzeppelin-contracts": {
+    "rev": "1f2665e8d52677fd61f8daedc41ca77e1c64259d"
   }
 }
