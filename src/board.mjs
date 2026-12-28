@@ -141,3 +141,45 @@ export async function fetchIntents({ relays = DEFAULT_RELAYS, limit = 50, settle
   }
   return out;
 }
+
+// --- quotes -----------------------------------------------------------------
+// A taker answers an intent with a signed quote. The maker picks one and locks
+// to its key; the lock is the commitment, other takers lose the race harmlessly.
+export async function publishQuote(quote, { relays = DEFAULT_RELAYS, secretKey, timeoutMs = 8000 } = {}) {
+  const { finalizeEvent, generateSecretKey } = await signing();
+  const { toQuoteNote } = await import("./quote.mjs");
+  const event = finalizeEvent(toQuoteNote(quote), secretKey ?? generateSecretKey());
+  const results = await Promise.all(
+    relays.map((r) => ask(r, [["EVENT", event]], { timeoutMs, collect: false })));
+  return {
+    event,
+    accepted: results.filter((r) => r.ok).length,
+    attempted: relays.length,
+    byRelay: Object.fromEntries(results.map((r) => [r.url, r.ok])),
+  };
+}
+
+// Ask for quotes on one intent. The intent is required so every quote is verified
+// (signature, echo, deadlines) before it is returned.
+export async function fetchQuotes(intentId, {
+  relays = DEFAULT_RELAYS, limit = 50, timeoutMs = 8000, intent, now, heights,
+} = {}) {
+  const { QUOTE_KIND, fromQuoteNote } = await import("./quote.mjs");
+  if (!intent) return [];
+  const filter = { kinds: [QUOTE_KIND], "#e": [intentId], limit };
+  const results = await Promise.all(
+    relays.map((r) => ask(r, [["REQ", "q", filter]], { timeoutMs, collect: true })));
+
+  const seen = new Set(), out = [];
+  for (const { events } of results) {
+    for (const e of events) {
+      const r = fromQuoteNote(e, { intent, now, heights });
+      if (!r.ok) continue;
+      const key = r.quote.by + ":" + r.quote.proof;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ ...r, event: e });
+    }
+  }
+  return out;
+}
