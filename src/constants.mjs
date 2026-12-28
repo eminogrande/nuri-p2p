@@ -19,9 +19,12 @@ export const TOKENS = {
 export const ITEM_TYPE = { ERC20: 1 };
 export const ORDER_TYPE = { FULL_OPEN: 0 }; // anyone may fill, all-or-nothing
 
-// Nostr event kind for peer-to-peer trade offers, as used in the wild today
-// (observed on wss://relay.damus.io, 2026-09-13).
-export const OFFER_KIND = 38383;
+// Nostr event kind for peer-to-peer trade offers. 38383 is NIP-69 (P2P order
+// events, e.g. lnp2pbot) — checked nips/69.md and nostr-protocol/registry-of-kinds
+// on 2026-09-14: 38384 and 38385 are unclaimed. Stays in NIP-01's addressable
+// range (30000-39999) because the board publishes a `d` tag. 38385 is reserved
+// for quotes (OFFER_KIND + 1).
+export const OFFER_KIND = 38384;
 
 export const DEFAULT_RELAYS = [
   "wss://relay.damus.io",
