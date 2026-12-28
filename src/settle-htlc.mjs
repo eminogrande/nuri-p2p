@@ -20,7 +20,12 @@ const SHA256_HEX = /^[0-9a-f]{64}$/i;
 export const BLOCK_SECONDS = {
   [CHAINS.bitcoin]: 600,
   [CHAINS.lightning]: 600,
-  "eip155:8453": 2,
+  // Base has 250 ms blocks (Flashblocks). Measured on chain 2026-12-28: 6000 blocks
+  // in 1200 s, i.e. 0.2 s. This constant used to be 2, and that 10x error made the
+  // taker's refund deadline land ~10x too early in wall clock: a live swap died with
+  // the maker unable to claim. Callers that hold a provider must measure the cadence
+  // and refuse when it disagrees with this by more than 2x — see prove-swap.mjs.
+  "eip155:8453": 0.2,
   "eip155:1": 12,
 };
 

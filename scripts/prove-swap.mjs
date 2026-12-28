@@ -112,6 +112,16 @@ const takerBtcAddr = btc.p2wpkh(pubkeyBytes(takerBtcKey), btc.NETWORK).address;
 
 const btcTip = await btcTipHeight(BTC);
 const baseTip = await provider.getBlockNumber();
+// Deadlines are block heights judged in seconds, so a wrong seconds-per-block turns
+// a safe deadline into a lost window — that is exactly how the first live attempt
+// died. Measure the cadence and refuse when the chain disagrees with our constant.
+const measuredBase = await (async () => {
+  const [a, b] = await Promise.all([provider.getBlock(baseTip - 6000), provider.getBlock(baseTip)]);
+  return (b.timestamp - a.timestamp) / 6000;
+})();
+if (measuredBase > BLOCK_SECONDS[BASE] * 2 || measuredBase < BLOCK_SECONDS[BASE] / 2) {
+  fail(`Base is producing a block every ${measuredBase.toFixed(3)}s, but settle-htlc assumes ${BLOCK_SECONDS[BASE]}s. Refusing: the deadlines would be judged wrong.`);
+}
 say(`Bitcoin mainnet tip ${btcTip}, Base mainnet (chainId ${CHAIN_ID}) block ${baseTip}`);
 say(`erc20swap ${swapAddress}`);
 if (!execute) say("keys: placeholder values — dry run reads no key");
@@ -203,7 +213,7 @@ say(`  taker BTC    ${takerBtcAddr}`);
 say(`  preimage hash ${secret.hash}`);
 say(`  htlc         ${lock.address}`);
 say(`  BTC          ${BTC_SATS} sats, refund after block ${makerRefundAt} (${BTC_REFUND_BLOCKS} blocks ~${(BTC_REFUND_BLOCKS * 10 / 60).toFixed(1)}h), fee ${BTC_FEE_SATS} sats`);
-say(`  USDC         ${USDC_AMOUNT} (${USDC_UNITS} units), taker locks on Base with timelock ${takerRefundAt} (~${Math.round((takerRefundAt - baseTip) * 2 / 60)} min away)`);
+say(`  USDC         ${USDC_AMOUNT} (${USDC_UNITS} units), taker locks on Base with timelock ${takerRefundAt} (~${Math.round((takerRefundAt - baseTip) * measuredBase / 60)} min away)`);
 say(`  swap key     ${key}`);
 say(`  refund mode  ${refundMode ? "yes — nobody claims, waits for both deadlines (hours)" : "no — normal claim path"}`);
 
