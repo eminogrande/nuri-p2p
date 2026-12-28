@@ -69,6 +69,26 @@ export function timelocksAreSafe(terms, { giveChain, wantChain, giveHeight, want
   return takerIn + MIN_GAP_SECONDS <= makerIn;
 }
 
+/**
+ * The taker's deadline, given the maker's: as late as timelocksAreSafe allows,
+ * minus two Bitcoin blocks of slack so the maker's own height read — taken a
+ * block later than the taker's, before funding — still passes the same check.
+ * Returns an EVM height, or null when the maker's deadline leaves no room.
+ */
+export function takerDeadline({
+  makerRefundAt, giveHeight, wantHeight,
+  giveChain = CHAINS.bitcoin, wantChain = CHAINS.base,
+} = {}) {
+  const makerSeconds = BLOCK_SECONDS[giveChain];
+  const takerSeconds = BLOCK_SECONDS[wantChain];
+  if (!makerSeconds || !takerSeconds) return null;
+  if (!Number.isInteger(makerRefundAt) || !Number.isInteger(giveHeight) || !Number.isInteger(wantHeight)) return null;
+  const makerIn = (makerRefundAt - giveHeight) * makerSeconds;
+  const budget = makerIn - MIN_GAP_SECONDS - 2 * BLOCK_SECONDS[CHAINS.bitcoin];
+  if (budget <= 0) return null;
+  return wantHeight + Math.floor(budget / takerSeconds);
+}
+
 export default register({
   id: "htlc-v1",
 

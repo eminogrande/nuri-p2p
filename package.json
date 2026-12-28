@@ -14,6 +14,7 @@
     "test:live": "node scripts/build-smoke.mjs && node scripts/page-live.mjs",
     "prove:board": "node scripts/prove-board.mjs",
     "prove": "node scripts/prove.mjs",
+    "prove:swap": "node scripts/prove-swap.mjs",
     "prove:stale": "node scripts/prove-stale.mjs",
     "deploy:erc20swap": "node scripts/deploy-erc20swap.mjs"
   },

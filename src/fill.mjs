@@ -179,8 +179,8 @@ export async function cancel(order, { wallet }) {
 }
 
 // One approval per token, for exactly the amount an offer needs.
-export async function approve(token, amount, { wallet }) {
-  const req = await new ethers.Contract(token, ERC20_ABI, wallet).approve.populateTransaction(SEAPORT, amount);
+export async function approve(token, amount, { wallet, spender = SEAPORT }) {
+  const req = await new ethers.Contract(token, ERC20_ABI, wallet).approve.populateTransaction(spender, amount);
   return sendWithFreshNonce(wallet, req);
 }
 
