@@ -43,7 +43,7 @@ await sleep(2500);
 const onRelays = await new Promise((res) => {
   const w = new WebSocket("wss://nos.lol"); const out = [];
   const t = setTimeout(() => { try { w.close(); } catch {} res(out); }, 8000);
-  w.onopen = () => w.send(JSON.stringify(["REQ", "pre", { kinds: [38383], "#m": ["seaport-1.6"], limit: 20 }]));
+  w.onopen = () => w.send(JSON.stringify(["REQ", "pre", { kinds: [38384], "#m": ["seaport-1.6"], limit: 20 }]));
   w.onmessage = (m) => { const d = JSON.parse(m.data);
     if (d[0] === "EVENT") { try { if (JSON.parse(d[2].content).expiry > Math.floor(Date.now()/1000)) out.push(d[2]); } catch {} }
     if (d[0] === "EOSE") { clearTimeout(t); try { w.close(); } catch {} res(out); } };

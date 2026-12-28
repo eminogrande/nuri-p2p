@@ -59,7 +59,7 @@ posting — an empty board is normal, offers only exist while somebody makes one
 
 - Maker `0x42EA1bd1DdAfd2911095BEe9284A400BE9889318` gives **0.0002 USDC**, wants **0.00018 EURC**
 - Intent `0x202c157aeebe1d92fe63f519196613feb342c6895e7dd7f791933e8d0c5646f0`
-- Find it: open `index.html`, click “Look for offers” — or ask any relay for kind `38383` with tag `m = seaport-1.6`
+- Find it: open `index.html`, click “Look for offers” — or ask any relay for kind `38384` with tag `m = seaport-1.6`
 
 It is dust on purpose. It proves the loop: sign → publish → discover → check → fill.
 
