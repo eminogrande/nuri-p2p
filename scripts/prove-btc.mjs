@@ -98,11 +98,13 @@ if (have < LOCK_AMOUNT * 2n + FEE * 4n) fail(`not enough signet coins: have ${ha
 // lived only in memory. The address is derived from the secret's hash, so
 // without it the script cannot even be rebuilt — the coins are unreachable by
 // either path, forever. On signet that cost nothing. On mainnet it is a loss.
+// NOT proofs/: that directory is committed. A preimage in git is a preimage the
+// whole world can claim with. The notes go to swaps/, which is ignored.
 const remember = (note) => {
-  const dir = new URL("../proofs/", import.meta.url);
-  mkdirSync(dir, { recursive: true });
+  const dir = new URL("../swaps/", import.meta.url);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = new URL(`htlc-${note.address.slice(-12)}.json`, dir);
-  writeFileSync(file, JSON.stringify(note, null, 2));
+  writeFileSync(file, JSON.stringify(note, null, 2), { mode: 0o600 });
   say("wrote recovery note:", file.pathname.split("/").slice(-2).join("/"));
 };
 
