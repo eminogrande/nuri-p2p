@@ -1,0 +1,17 @@
+{
+  "what": "ERC20Swap (Boltz boltz-core v2.1.3, unmodified) deployed to Base mainnet",
+  "chainId": 8453,
+  "address": "0x04A35BFc582e6E1Ecd7388d526f4A9495430Dc14",
+  "txHash": "0x0a04790d59b92df55584b47b699ca6be723a451694db31b79cd00d4c37c2f7b6",
+  "block": 76400590,
+  "deployer": "0x01735e2D0d52C57434c1119Bb3D3e9b6574F8843",
+  "gitCommit": "380944572090b3f1ff1c9d1a56c4b84d7ee60e2a",
+  "bytecodeHash": "0x340707a93e2edcd226d9512cf1b045db5376936be48c5caa40887cfff1003441",
+  "deployedBytes": 6157,
+  "readBack": {
+    "codePresent": true,
+    "swapsZeroHash": false,
+    "version": 3
+  },
+  "at": "2026-12-28T15:08:15.445Z"
+}

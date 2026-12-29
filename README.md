@@ -87,10 +87,24 @@ sitting in the witness for anyone to read. That is the mechanism: the same SHA25
 `contracts/ERC20Swap.sol` on Base, so revealing the secret to take the Bitcoin also opens the
 EVM side. Neither peer can take both.
 
-Still missing: nothing blocking the next proof — `scripts/prove-swap.mjs` drives both halves as one
-swap on mainnet (`npm run prove:swap`, dry by default, four keys plus `--execute`). What is not
-yet proven is that joined mainnet run itself. Reproduce the Bitcoin half alone with
-`node scripts/prove-btc.mjs` — it costs nothing and broadcasts nothing until `--execute`.
+Proven on mainnet, both halves driven as one swap (`scripts/prove-swap.mjs`): 10,000 sats locked in
+a Bitcoin HTLC, 0.05 USDC locked in `ERC20Swap` on Base, maker claimed the USDC revealing the
+secret, taker read it and claimed the BTC.
+
+| what | transaction | block |
+|---|---|---|
+| BTC lock | `de689ec899e760bfb3d5a29092f67b542b12c7ae9f4b9b2d1b5a1eb59f99beda` | 982197 |
+| USDC lock (Base) | `0x16a4e7865eaa36cad02c64b9c9f2469c1973cd575e2a8955de7d4e2ab7975699` | 76873221 |
+| USDC claim, secret revealed | `0xfdf6534fdd0b98dbc060d3483dc0df0bbef8d0ce91595ae9d76725b9f6725fd3` | 76873278 |
+| BTC claim | `742fba8e9c834067105d517361afed5b549c2f4de74a0fd690b144dacb95b222` | 982198 |
+
+Proof: `proofs/swap-6534763c7ae1.json`. `ERC20Swap` (Boltz v2.1.3, unmodified) is deployed on Base at
+`0x04A35BFc582e6E1Ecd7388d526f4A9495430Dc14` (block 76400590). The first live attempt failed with
+no loss: the deadline math assumed 2 s Base blocks, real is 0.2 s, so the taker's refund window
+opened before the maker could claim. Both sides refunded and the fixed run went through.
+
+Reproduce the Bitcoin half alone with `node scripts/prove-btc.mjs` — it costs nothing and broadcasts
+nothing until `--execute`.
 
 **Two safety fixes made before mainnet, both load-bearing:** the recovery note now lives in
 gitignored `swaps/` instead of committed `proofs/` (a preimage in git is a preimage anyone can
@@ -134,7 +148,7 @@ parses their terms.
 | the shipped page finds real intents | **proven live** — headless Chrome, real relays, two intents listed |
 | a worthless offer costs the taker nothing | **proven live** — refused against Base before any gas |
 | our order hash is what Seaport computes | **proven live** — asserted against `getOrderHash` on Base |
-| Bitcoin works | **not yet** — `htlc-v1` parses and enforces timelocks, no adapter |
+| Bitcoin ↔ EVM swap settles | **proven live** — mainnet, 10,000 sats ↔ 0.05 USDC on Base, four transactions above. Proof: `proofs/swap-6534763c7ae1.json` |
 
 Verify the swap yourself:
 

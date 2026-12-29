@@ -1,0 +1,103 @@
+{
+  "what": "one real BTC <-> USDC swap on mainnet, both halves driven as one swap",
+  "chains": {
+    "bitcoin": "bip122:000000000019d6689c085ae165831e93",
+    "base": "eip155:8453",
+    "chainId": 8453
+  },
+  "erc20Swap": "0x04A35BFc582e6E1Ecd7388d526f4A9495430Dc14",
+  "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "maker": {
+    "evm": "0x01735e2D0d52C57434c1119Bb3D3e9b6574F8843",
+    "btc": "bc1qsc3gekfw08j44pwtmssn0ca9a46c2yf48kefff"
+  },
+  "taker": {
+    "evm": "0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa",
+    "btc": "bc1qmxqgf96sv8yslycgmqkzxszc7mxnew232k66g6"
+  },
+  "preimageHash": "6534763c7ae10e3e83d385a41fc3a68e723b116391425cb351faf72aa43e1d1d",
+  "htlc": {
+    "address": "bc1quwhctuz3t3pw5y34xqt79xd43fky5yfz06skvgenhmm8t08w6swqa2a782",
+    "script": "a8206534763c7ae10e3e83d385a41fc3a68e723b116391425cb351faf72aa43e1d1d87632103d825f76179714e028c952a825facb26dbca007a9412a984aea351fde622acadb6703c6fc0eb175210387e8512a23d8cb8e043dcebdfe1ac7dc42482e9a976c5ea2fdd2d925bda8120768ac",
+    "terms": {
+      "hash": "6534763c7ae10e3e83d385a41fc3a68e723b116391425cb351faf72aa43e1d1d",
+      "claimPubkey": "03d825f76179714e028c952a825facb26dbca007a9412a984aea351fde622acadb",
+      "refundPubkey": "0387e8512a23d8cb8e043dcebdfe1ac7dc42482e9a976c5ea2fdd2d925bda81207",
+      "timeoutBlock": 982214
+    }
+  },
+  "evmSwap": {
+    "preimageHash": "0x6534763c7ae10e3e83d385a41fc3a68e723b116391425cb351faf72aa43e1d1d",
+    "amount": "50000",
+    "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "claimAddress": "0x01735e2D0d52C57434c1119Bb3D3e9b6574F8843",
+    "refundAddress": "0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa",
+    "timelock": 76893495,
+    "key": "0x79d273ea9d3d6a0157854484bbdc0b5eff3fcb444bcd39431dbdc1a50520c1ba"
+  },
+  "quote": {
+    "v": "nuri-p2p/2",
+    "k": "quote",
+    "for": "0x6534763c7ae10e3e83d385a41fc3a68e723b116391425cb351faf72aa43e1d1d",
+    "give": {
+      "chain": "bip122:000000000019d6689c085ae165831e93",
+      "asset": "btc",
+      "amount": "10000"
+    },
+    "want": {
+      "chain": "eip155:8453",
+      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "amount": "50000"
+    },
+    "terms": {
+      "hash": "6534763c7ae10e3e83d385a41fc3a68e723b116391425cb351faf72aa43e1d1d",
+      "btcClaimPubkey": "03d825f76179714e028c952a825facb26dbca007a9412a984aea351fde622acadb",
+      "evmRefundAddress": "0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa",
+      "evmTimeoutBlock": 76893495,
+      "takerRefundAt": 76893495,
+      "validUntil": 1798567876
+    },
+    "by": "0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa",
+    "proof": "0xfe5c776a1b161de8a5d56b3ed1f62fd9c0a5425e947a2f9e61f1de837989d87b4de936983cd2961a353e047496e4857a27357d6cd70a119fa675501c31b5cb011c"
+  },
+  "txs": {
+    "btcFund": "de689ec899e760bfb3d5a29092f67b542b12c7ae9f4b9b2d1b5a1eb59f99beda",
+    "evmApprove": "0x1fe6b35ecbb6c649e7c18ad3b930cdb188a1cd823c86aee18c7c17f4e8f83c0a",
+    "evmLock": "0x16a4e7865eaa36cad02c64b9c9f2469c1973cd575e2a8955de7d4e2ab7975699",
+    "evmClaim": "0xfdf6534fdd0b98dbc060d3483dc0df0bbef8d0ce91595ae9d76725b9f6725fd3",
+    "btcClaim": "742fba8e9c834067105d517361afed5b549c2f4de74a0fd690b144dacb95b222"
+  },
+  "blocks": {
+    "btcFund": 982197,
+    "evmLock": 76873221,
+    "evmClaim": 76873278,
+    "btcClaim": 982198
+  },
+  "balances": {
+    "before": {
+      "makerUsdc": "0",
+      "takerUsdc": "1579126",
+      "makerBtc": "14911",
+      "takerBtc": "0",
+      "makerEth": "51479500771774",
+      "takerEth": "81375990999253"
+    },
+    "after": {
+      "makerUsdc": "50000",
+      "takerUsdc": "1529126",
+      "makerBtc": "4611",
+      "takerBtc": "9700",
+      "makerEth": "51056707737318",
+      "takerEth": "80439348266618"
+    }
+  },
+  "checks": {
+    "htlcEmpty": true,
+    "makerUsdcPlusAmount": true,
+    "takerUsdcMinusAmount": true,
+    "takerBtcPlusAmountMinusFee": true
+  },
+  "bothLegsMoved": true,
+  "bothRefunded": false,
+  "at": "2026-12-29T17:39:13.562Z"
+}
