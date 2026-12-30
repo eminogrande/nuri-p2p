@@ -64,6 +64,8 @@ test("a claim needs real seconds left, not one block", () => {
   assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: 0.2, minSeconds: -1 }), /minSeconds must be a finite positive number/);
   assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: 0.2, minSeconds: 0 }), /minSeconds must be a finite positive number/);
   assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: 0.2, minSeconds: Infinity }), /minSeconds must be a finite positive number/);
+  assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: 0.2, minSeconds: NaN }), /minSeconds must be a finite positive number/);
+  assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: -0.2, minSeconds: 300 }), /secondsPerBlock must be a finite positive number/);
   // At or past the timelock there is no window at all, whatever the cadence says.
   assert.equal(claimWindowOk(100000, 100000, { secondsPerBlock: 0.2, minSeconds: 1 }), false);
   assert.equal(claimWindowOk(100000, 100001, { secondsPerBlock: 12, minSeconds: 1 }), false);

@@ -61,3 +61,26 @@ test("a budget that buys no whole taker block is refused, not rounded up", () =>
     makerRefundAt: 40001, giveHeight: 10000, wantHeight: BTC_TIP, giveChain: CHAINS.base, wantChain: CHAINS.bitcoin,
   }), null);
 });
+test("the 1200 s slack floor binds on a fast taker chain", () => {
+  // Maker on Ethereum (12 s blocks), taker on Base (0.2 s blocks): two maker blocks is
+  // 24 s and two taker blocks is 0.4 s — the floor is the only thing left.
+  const giveHeight = 10_000;
+  const makerRefundAt = giveHeight + 4_800; // 57,600 s of window
+  const takerRefundAt = takerDeadline({ makerRefundAt, giveHeight, wantHeight: 51_000_000, giveChain: "eip155:1", wantChain: CHAINS.base });
+  assert.ok(takerRefundAt > 51_000_000);
+  const safe = (advance) => timelocksAreSafe({ makerRefundAt, takerRefundAt }, {
+    giveChain: "eip155:1", wantChain: CHAINS.base, giveHeight: giveHeight + advance, wantHeight: 51_000_000,
+  });
+  assert.ok(safe(0));
+  assert.ok(safe(100), "the maker re-reading heights minutes later must still pass");
+});
+
+test("a taker deadline of exactly one block is accepted", () => {
+  const takerRefundAt = takerDeadline({
+    makerRefundAt: 40080, giveHeight: 10000, wantHeight: 10, giveChain: CHAINS.base, wantChain: "eip155:1",
+  });
+  assert.equal(takerRefundAt, 11);
+  assert.ok(timelocksAreSafe({ makerRefundAt: 40080, takerRefundAt }, {
+    giveChain: CHAINS.base, wantChain: "eip155:1", giveHeight: 10000, wantHeight: 10,
+  }));
+});
