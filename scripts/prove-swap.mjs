@@ -421,7 +421,8 @@ if (refundMode) {
   const after = await readBalances();
   const htlcLeft = (await utxos(BTC, lock.address)).filter((u) => u.confirmed).length;
   const takerUsdcBack = BigInt(after.takerUsdc) === BigInt(before.takerUsdc);
-  const makerBtcBack = BigInt(after.makerBtc) === BigInt(before.makerBtc) - BTC_FEE_SATS;
+  // Two fees: the funding transaction and the refund transaction each pay one.
+  const makerBtcBack = BigInt(after.makerBtc) === BigInt(before.makerBtc) - 2n * BTC_FEE_SATS;
   const ok = htlcLeft === 0 && takerUsdcBack && makerBtcBack;
   writeProof({
     txs: {

@@ -95,8 +95,11 @@ export function takerDeadline({
   // taker blocks or 1200 s. For a Bitcoin maker this is unchanged (2 * 600).
   const slack = Math.max(2 * makerSeconds, 2 * takerSeconds, 1200);
   const budget = makerIn - MIN_GAP_SECONDS - slack;
-  if (budget <= 0) return null;
-  return wantHeight + Math.floor(budget / takerSeconds);
+  // A positive budget that buys no whole taker block is not a deadline: the
+  // verifier would reject it a moment later. Say so with null.
+  const blocks = Math.floor(budget / takerSeconds);
+  if (blocks < 1) return null;
+  return wantHeight + blocks;
 }
 
 export default register({

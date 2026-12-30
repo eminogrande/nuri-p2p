@@ -54,3 +54,10 @@ test("a Base maker gets the same wall-clock slack as a Bitcoin maker", () => {
   assert.ok(safe(BASE_TIP + 3, BTC_TIP), "three Base blocks later the quote must still be safe");
   assert.ok(safe(BASE_TIP + 6000, BTC_TIP), "20 minutes later the quote must still be safe");
 });
+test("a budget that buys no whole taker block is refused, not rounded up", () => {
+  // Base maker: 6000.2 s of window leaves 0.2 s after gap and slack, which is less
+  // than one Bitcoin block. Returning a deadline here would fail timelocksAreSafe.
+  assert.equal(takerDeadline({
+    makerRefundAt: 40001, giveHeight: 10000, wantHeight: BTC_TIP, giveChain: CHAINS.base, wantChain: CHAINS.bitcoin,
+  }), null);
+});
