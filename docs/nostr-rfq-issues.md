@@ -1,20 +1,41 @@
-# Nostr RFQ: issue list for discussion
+# Nostr RFQ: issues after the review round
 
-Not dispatched. One goal per issue, one PR each. Discuss first.
+Reviewed by 11 workers (one per issue) against the pinned upstream and this repo,
+2026-12-30. The list below is the adjusted version. One goal per issue.
 
-| # | goal | done when | out of scope |
+## Batch 1 — the two buses meet over Nostr
+
+| # | issue | goal | verify |
 |---|---|---|---|
-| N1 | Our solver is discoverable on Nostr | `lnswap card` publishes a kind-38859 card, version 1, with the Base USDC market, and a `@arkade-os/solver-discovery` client resolves it from the relay | any change to the solver, EVM side untouched |
-| N2 | A client can send a directed RFQ over Nostr | a request sealed with NIP-44 on kind 24859 reaches our solver's relay ingress and gets an `rfq_quote` back | funding, claiming |
-| N3 | The client verifies a Nostr quote exactly like an HTTP quote | one verification function serves both transports and refuses the same list (pair, rfq_id, amounts, hash, chain, contract, timeouts) | new client features |
-| N4 | A client can broadcast an open RFQ | an `rfq_open` on kind 24860 is published and at least one solver answers with an `rfq_bid` | selection, funding |
-| N5 | The client selects a bid by directed close | a chosen `rfq_bid` is followed by a directed `rfq_request` to that solver, and the resulting quote is the one funded | open-RFQ policy, price ranking |
-| N6 | A nuri intent can be published as an open RFQ | an intent on kind 38384 appears as `rfq_open` on the Arkade bus with the same pair and amounts | the reverse direction |
-| N7 | An Arkade bid can be ingested as a nuri quote | an `rfq_bid` becomes a kind-38385 quote that `verifyQuote` accepts or refuses | selection logic |
-| N8 | The board can parse an Arkade method | `settle: "arkade-rfq-1"` registers with `{ id, parse, describe }` and refuses what the client refuses | execution |
-| N9 | NIP-44 uses a persistent key | the client and the solver derive their Nostr key from the wallet mnemonic; no throwaway key per publish | key rotation |
-| N10 | A local relay proves the round trip | a test runs request, quote, bid and close against a local relay with no public relay involved | public relays |
-| N11 | The schema documents the method | `SCHEMA.md` gains an Arkade method section and a trust note about operator cosigning | any behaviour change |
+| N2+N9 | Directed RFQ over Nostr with a persistent key | Our solver boots in relay mode (config only) and the nuri client publishes `evmSendRequest` as NIP-44 kind 24859 to the solver pubkey and reads the `rfq_quote` back | A probe request over a local relay succeeds; the client publishes with the wallet-derived key (`deriveNostrIdentity`), not a throwaway key |
+| N3 | Shared quote verifier | One exported `verifyArkadeRfqQuote(quote, expected, { now })` returning `{ ok, reason }`, holding exactly the ten checks the HTTP client does today; called by the HTTP client and the Nostr client | Mutation table: one case per field, each refused with a distinct reason, both transports call it |
+| N10 | Local relay harness for the board | An in-process NIP-01 relay on 127.0.0.1 for `publish`/`fetchIntents`/`publishQuote`/`fetchQuotes` so tests never touch public relays | A test publishes a signed intent and quote and fetches them back over the local relay; no `wss://` host is contacted |
+| D1 | Reverse-direction observation lag | Find why the pinned receive corridor observes the Base lock ~15 min after the quote expires, on our Base config | A report with the cause and the exact fix, on paper, before any code |
 
-Sequencing: N9 and N10 first (they make the rest testable), then N2 and N3, then N1, then N4 and N5,
-then N6 to N8, then N11.
+## Batch 2 — discovery
+
+| # | issue | goal | verify |
+|---|---|---|---|
+| N1b | Publish the version-1 EVM card | A signed, relay-accepted kind-38859 event, version 1, carrying the Base USDC market, with the EVM market actually included | A client reads the card from the relay and validates it |
+| N4 | Open RFQ client-side | One `scripts/` driver that publishes an `rfq_open` and collects ≥1 decrypted bid; no `src/` change | A live test against our own solver in relay mode |
+| N5 | Select a bid by directed close | Pure `selectAndClose(bid) -> directedRequest` plus `quoteMatchesBid(quote, bid)` | Fixture tests, no relay |
+
+## Batch 3 — the nuri board speaks Arkade
+
+| # | issue | goal | verify |
+|---|---|---|---|
+| N8 | Arkade method on the board | New `src/settle-arkade.mjs` registering `arkade-rfq-1`; parse does static refusals only; imported by the board | Unit test: registration, round trip, per-reason refusals |
+| N6 | Intent to open RFQ | Pure `intentToOpenRfq(intent, now)` mapping a validated intent to a kind-24860 payload | Fixture test against the `RfqOpen` schema |
+| N7 | Arkade bids on the board | No separate issue: merge into N3/N8 and ship with them | n/a |
+| N11 | Schema section | Trust note (operator cosigning) lands first; method reference lands after N8 | `SCHEMA.md` diff plus `npm test` green |
+
+## Deferred on purpose
+
+| # | issue | why | when |
+|---|---|---|---|
+| N1-d | Discovery client resolves the EVM market via `@arkade-os/solver-discovery` | the pinned client drops EVM markets and the reference card publisher omits them; a local pin is the interim | after upstream fixes the projection or an explicit local-pin decision |
+| N4-s | Solver answers open RFQs in relay mode | split out of N4; the solver-side readiness (relay mode + card with the Base USDC market) is unverified | when the client side lands |
+| N12 | Refund path and reverse direction on mainnet | not proven; needs the observation-lag fix from D1 | after D1 + replay |
+
+Sequencing: Batch 1 (N2+N9, N3, N10, D1), then Batch 2 (N1b, N4, N5), then Batch 3 (N8, N6, N11).
+N7 is not dispatched separately. The discovery-client half of N1 is deferred until upstream or a local-pin decision.
