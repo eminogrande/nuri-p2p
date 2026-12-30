@@ -76,8 +76,8 @@ export function timelocksAreSafe(terms, { giveChain, wantChain, giveHeight, want
 
 /**
  * The taker's deadline, given the maker's: as late as timelocksAreSafe allows,
- * minus two Bitcoin blocks of slack so the maker's own height read — taken a
- * block later than the taker's, before funding — still passes the same check.
+ * minus a wall-clock slack of at least 1200 s so the maker's own height read —
+ * taken later than the taker's, before funding — still passes the same check.
  * Returns an EVM height, or null when the maker's deadline leaves no room.
  */
 export function takerDeadline({
@@ -89,9 +89,12 @@ export function takerDeadline({
   if (!makerSeconds || !takerSeconds) return null;
   if (!Number.isInteger(makerRefundAt) || !Number.isInteger(giveHeight) || !Number.isInteger(wantHeight)) return null;
   const makerIn = (makerRefundAt - giveHeight) * makerSeconds;
-  // The slack is two blocks of the MAKER's chain, not always Bitcoin: on a
-  // different giveChain that constant would be the wrong size.
-  const budget = makerIn - MIN_GAP_SECONDS - 2 * makerSeconds;
+  // Slack is wall clock, not "two blocks of whatever chain the maker is on": on a
+  // 0.2 s chain two blocks is 0.4 s, which does not survive a quote round-trip
+  // before the maker re-reads heights. Two maker blocks, never less than two
+  // taker blocks or 1200 s. For a Bitcoin maker this is unchanged (2 * 600).
+  const slack = Math.max(2 * makerSeconds, 2 * takerSeconds, 1200);
+  const budget = makerIn - MIN_GAP_SECONDS - slack;
   if (budget <= 0) return null;
   return wantHeight + Math.floor(budget / takerSeconds);
 }

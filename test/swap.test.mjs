@@ -38,3 +38,19 @@ test("a maker deadline too close to the tip has no room, and says so with null",
   assert.equal(takerDeadline({ makerRefundAt: BTC_TIP + 18, giveHeight: BTC_TIP, wantHeight: NaN }), null);
   assert.equal(takerDeadline({ makerRefundAt: BTC_TIP + 18, giveHeight: BTC_TIP, wantHeight: BASE_TIP, wantChain: "eip155:999999" }), null);
 });
+
+test("a Base maker gets the same wall-clock slack as a Bitcoin maker", () => {
+  // Two Base blocks is 0.4 s: a deadline computed that way dies on the maker's own
+  // re-read a few blocks later. The slack floor is 1200 s on any chain.
+  const makerRefundAt = BASE_TIP + 54_000; // 10800 s at 0.2 s/block
+  const takerRefundAt = takerDeadline({
+    makerRefundAt, giveHeight: BASE_TIP, wantHeight: BTC_TIP, giveChain: CHAINS.base, wantChain: CHAINS.bitcoin,
+  });
+  assert.ok(takerRefundAt > BTC_TIP);
+  const safe = (giveHeight, wantHeight) => timelocksAreSafe({ makerRefundAt, takerRefundAt }, {
+    giveChain: CHAINS.base, wantChain: CHAINS.bitcoin, giveHeight, wantHeight,
+  });
+  assert.ok(safe(BASE_TIP, BTC_TIP));
+  assert.ok(safe(BASE_TIP + 3, BTC_TIP), "three Base blocks later the quote must still be safe");
+  assert.ok(safe(BASE_TIP + 6000, BTC_TIP), "20 minutes later the quote must still be safe");
+});

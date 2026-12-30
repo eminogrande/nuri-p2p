@@ -51,8 +51,11 @@ export function claimDeadlineOk(timelock, tip) {
 export function claimWindowOk(timelock, tip, { secondsPerBlock, minSeconds }) {
   assertBlockHeight(timelock);
   if (!Number.isSafeInteger(tip) || tip < 0) throw new Error("tip must be a block height");
-  if (!(secondsPerBlock > 0)) throw new Error("secondsPerBlock must be positive");
-  if (!(minSeconds >= 0)) throw new Error("minSeconds must not be negative");
+  // Finite and strictly positive, both of them: Infinity and 0 both read as
+  // "plenty of time" and let a claim through at the refund boundary.
+  if (!Number.isFinite(secondsPerBlock) || !(secondsPerBlock > 0)) throw new Error("secondsPerBlock must be a finite positive number");
+  if (!Number.isFinite(minSeconds) || !(minSeconds > 0)) throw new Error("minSeconds must be a finite positive number");
+  if (tip >= timelock) return false;
   return (timelock - tip) * secondsPerBlock >= minSeconds;
 }
 

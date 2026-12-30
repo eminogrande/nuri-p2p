@@ -59,8 +59,13 @@ test("a claim needs real seconds left, not one block", () => {
   // The same height is fine on a 12 s chain.
   assert.equal(claimWindowOk(100000, 99975, { secondsPerBlock: 12, minSeconds: 300 }), true);
   // Guard removals: a zero or negative cadence must not read as "plenty of time".
-  assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: 0, minSeconds: 300 }), /secondsPerBlock must be positive/);
-  assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: 0.2, minSeconds: -1 }), /minSeconds must not be negative/);
+  assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: 0, minSeconds: 300 }), /secondsPerBlock must be a finite positive number/);
+  assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: Infinity, minSeconds: 300 }), /secondsPerBlock must be a finite positive number/);
+  assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: 0.2, minSeconds: -1 }), /minSeconds must be a finite positive number/);
+  assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: 0.2, minSeconds: 0 }), /minSeconds must be a finite positive number/);
+  // At or past the timelock there is no window at all, whatever the cadence says.
+  assert.equal(claimWindowOk(100000, 100000, { secondsPerBlock: 0.2, minSeconds: 1 }), false);
+  assert.equal(claimWindowOk(100000, 100001, { secondsPerBlock: 12, minSeconds: 1 }), false);
   assert.throws(() => claimWindowOk(500000000, 1, { secondsPerBlock: 0.2, minSeconds: 300 }), /block height, not a timestamp/);
 });
 

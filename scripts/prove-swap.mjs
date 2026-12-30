@@ -20,7 +20,7 @@
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { ethers } from "ethers";
 import * as btc from "@scure/btc-signer";
-import { TOKENS, CHAIN_ID } from "../src/constants.mjs";
+import { TOKENS, CHAIN_ID, DEFAULT_RPCS } from "../src/constants.mjs";
 import { CHAINS } from "../src/settle.mjs";
 import { MIN_GAP_SECONDS, BLOCK_SECONDS, takerDeadline } from "../src/settle-htlc.mjs";
 import { SCHEMA_VERSION } from "../src/board.mjs";
@@ -443,10 +443,23 @@ if (refundMode) {
 // --- maker claims USDC, revealing the secret ---------------------------------
 say("\nwaiting until ERC20Swap records the lock...");
 await waitUntil(() => isLocked(provider, key, swapAddress), "the ERC20Swap lock", 5 * 60 * 1000, 3000);
-const tipBeforeClaim = await provider.getBlockNumber();
 // Not just tip < timelock: at 0.2 s blocks that is one block from a refund.
-const CLAIM_MIN_SECONDS = Number(process.env.CLAIM_MIN_SECONDS ?? 300);
-if (!claimWindowOk(takerRefundAt, tipBeforeClaim, { secondsPerBlock: measuredBase, minSeconds: CLAIM_MIN_SECONDS })) {
+// Tip from every endpoint, the highest: a lagging endpoint overstates the time left.
+const claimTips = await Promise.all(DEFAULT_RPCS.map(async (url) => {
+  try { return await new ethers.JsonRpcProvider(url, CHAIN_ID, { staticNetwork: true }).getBlockNumber(); }
+  catch { return -1; }
+}));
+const tipBeforeClaim = Math.max(...claimTips);
+if (tipBeforeClaim < 0) fail("no endpoint would report a block number; refusing to reveal the secret.");
+// Conservative cadence: a slow mean measured minutes ago must not shrink the window
+// once blocks speed up again, so never assume slower than the constant.
+const claimCadence = Math.min(measuredBase, BLOCK_SECONDS[BASE]);
+const rawClaimMin = process.env.CLAIM_MIN_SECONDS ?? "300";
+const CLAIM_MIN_SECONDS = Number(rawClaimMin);
+if (!Number.isFinite(CLAIM_MIN_SECONDS) || CLAIM_MIN_SECONDS <= 0) {
+  fail(`CLAIM_MIN_SECONDS must be a positive number of seconds, got ${JSON.stringify(rawClaimMin)}.`);
+}
+if (!claimWindowOk(takerRefundAt, tipBeforeClaim, { secondsPerBlock: claimCadence, minSeconds: CLAIM_MIN_SECONDS })) {
   fail(`Base is at ${tipBeforeClaim} and the taker's refund opens at ${takerRefundAt}: under ${CLAIM_MIN_SECONDS}s left to claim and be mined. Refusing to reveal the secret.`);
 }
 const claimReq = await evmClaimTx({ swap: swapAddress, wallet: makerEvm, ...evmSwap, preimage: "0x" + secret.preimage });
