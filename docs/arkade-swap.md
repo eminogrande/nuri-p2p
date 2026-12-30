@@ -91,8 +91,20 @@ quote; the solver's observation came later, because
 2. a stuck row from the first failed send attempt kept the same loop busy.
 
 Each attempt left 0.2 USDC locked in the contract until `evm_timeout_block` (~5.5 h), refundable to
-the client after that. Nothing is lost; the direction is simply not proven. To finish it: point the
-solver at a private Base RPC, clear the stuck rows, and rerun `nuri-receive.mjs`.
+the client after that. Nothing is lost; the direction is simply not proven.
+
+Second round, with the two suspected causes removed: the solver now runs on a private Alchemy Base
+RPC, and the stuck rows were cleared (the first attempt's row was set to `refused` with a reason,
+after a backup of the database). The result did not change, and the cause is now narrower:
+
+- the client's `Lockup` event landed at 18:42:45, two seconds after the quote was created;
+- the quote's `valid_until` was 18:57:43 (900 s);
+- the solver refused with `ERC20 lock observed after the quote expired`, so its first observation of
+  that lock came after 18:57:43 — about fifteen minutes late.
+
+So the receive corridor's observation latency, not the RPC rate limit, is what to chase next:
+instrument the solver's receive tick, or run their receive E2E against this Base setup and see
+whether the latency is inherent. The forward direction is unaffected.
 
 ## What is not given yet
 
