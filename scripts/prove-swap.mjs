@@ -421,8 +421,12 @@ if (refundMode) {
   const after = await readBalances();
   const htlcLeft = (await utxos(BTC, lock.address)).filter((u) => u.confirmed).length;
   const takerUsdcBack = BigInt(after.takerUsdc) === BigInt(before.takerUsdc);
-  // Two fees: the funding transaction and the refund transaction each pay one.
-  const makerBtcBack = BigInt(after.makerBtc) === BigInt(before.makerBtc) - 2n * BTC_FEE_SATS;
+  // Expected delta from what the two transactions actually did, not from the nominal
+  // fees: funding drops change under 546 sats into the miner fee, so "two fees" is wrong.
+  const fundIn = spendable.reduce((sum, u) => sum + u.value, 0n);
+  const fundChange = fund.outputs.reduce((sum, o) => sum + (o.amount === BTC_SATS ? 0n : o.amount), 0n);
+  const refundOut = BTC_SATS - BTC_FEE_SATS;
+  const makerBtcBack = BigInt(after.makerBtc) === BigInt(before.makerBtc) - fundIn + fundChange + refundOut;
   const ok = htlcLeft === 0 && takerUsdcBack && makerBtcBack;
   writeProof({
     txs: {
@@ -446,7 +450,9 @@ say("\nwaiting until ERC20Swap records the lock...");
 await waitUntil(() => isLocked(provider, key, swapAddress), "the ERC20Swap lock", 5 * 60 * 1000, 3000);
 // Not just tip < timelock: at 0.2 s blocks that is one block from a refund.
 // Tip from every endpoint, the highest: a lagging endpoint overstates the time left.
-const claimTips = await Promise.all(DEFAULT_RPCS.map(async (url) => {
+// Every endpoint we might sign or read through, including the one connect() picked.
+const tipUrls = [...new Set([provider._getConnection().url, ...DEFAULT_RPCS])];
+const claimTips = await Promise.all(tipUrls.map(async (url) => {
   try { return await new ethers.JsonRpcProvider(url, CHAIN_ID, { staticNetwork: true }).getBlockNumber(); }
   catch { return -1; }
 }));
@@ -457,8 +463,10 @@ if (tipBeforeClaim < 0) fail("no endpoint would report a block number; refusing 
 const claimCadence = Math.min(measuredBase, BLOCK_SECONDS[BASE]);
 const rawClaimMin = process.env.CLAIM_MIN_SECONDS ?? "300";
 const CLAIM_MIN_SECONDS = Number(rawClaimMin);
-if (!Number.isFinite(CLAIM_MIN_SECONDS) || CLAIM_MIN_SECONDS <= 0) {
-  fail(`CLAIM_MIN_SECONDS must be a positive number of seconds, got ${JSON.stringify(rawClaimMin)}.`);
+// A floor, not just "positive": a one-second window is not a claim window.
+const CLAIM_FLOOR_SECONDS = 60;
+if (!Number.isFinite(CLAIM_MIN_SECONDS) || CLAIM_MIN_SECONDS < CLAIM_FLOOR_SECONDS) {
+  fail(`CLAIM_MIN_SECONDS must be at least ${CLAIM_FLOOR_SECONDS}s, got ${JSON.stringify(rawClaimMin)}.`);
 }
 if (!claimWindowOk(takerRefundAt, tipBeforeClaim, { secondsPerBlock: claimCadence, minSeconds: CLAIM_MIN_SECONDS })) {
   fail(`Base is at ${tipBeforeClaim} and the taker's refund opens at ${takerRefundAt}: under ${CLAIM_MIN_SECONDS}s left to claim and be mined. Refusing to reveal the secret.`);
