@@ -80,11 +80,25 @@ it derives matches the quote.
 - Corridors and limits are tiny on purpose: `minSats`, `maxSats`, `minUnits`, `maxUnits`,
   `limits.maxExposedSats`.
 
+## The reverse direction, attempted and not proven
+
+Three attempts at `USDC → arkade:BTC` (client locks USDC, solver pays sats) were refused by the
+solver with `ERC20 lock observed after the quote expired`. The client locked within seconds of the
+quote; the solver's observation came later, because
+
+1. the solver's only Base endpoint was a free public RPC that answered `429 Rate limit exceeded`
+   during the tick loop, and
+2. a stuck row from the first failed send attempt kept the same loop busy.
+
+Each attempt left 0.2 USDC locked in the contract until `evm_timeout_block` (~5.5 h), refundable to
+the client after that. Nothing is lost; the direction is simply not proven. To finish it: point the
+solver at a private Base RPC, clear the stuck rows, and rerun `nuri-receive.mjs`.
+
 ## What is not given yet
 
 1. **Public discovery.** The solver answered over a local HTTP endpoint. No kind-38859 card with EVM
    markets was published, and no Nostr RFQ was used.
-2. **The reverse direction** (`USDC → arkade:BTC`) has not been run.
+2. **The reverse direction** (`USDC → arkade:BTC`) is implemented in the client but not proven; see above.
 3. **The refund path** has not been exercised; the Arkade refund window is days.
 4. **The nuri board** does not speak this yet: no `settle: "arkade-rfq-1"` method.
 5. **An independent client library.** The client is one script that uses the pinned solver's own
