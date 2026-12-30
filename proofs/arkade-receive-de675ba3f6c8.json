@@ -1,0 +1,80 @@
+{
+ "what": "one real Arkade <-> EVM swap, USDC on Base -> arkade:BTC, both legs driven as one swap; the receive direction, re-run with the fixed solver config after D1",
+ "rfqId": "40cb62fdfee9454816c914d41329030aa94916cf23fd60d21f5b466f0ce40160",
+ "paymentHash": "de675ba3f6c822ca1f8694bc2046d8f504d2c8f48bd2469714f86a406036f146",
+ "evmLockTx": "0xfd82bf57217111bd861097a2a86dc11f1af5d5814af507f3dc20f0f99dc3151c",
+ "evmLockBlock": 77349235,
+ "evmSwapKey": "0xb85e4b754721359db24af38655f11cbe67ce7292ccf671a4527ec7df4d3b7ba4",
+ "evmAmount": "170000",
+ "sats": 351,
+ "covenantAddress": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameelwg2z5kphar6sw8lk3cnp2fery7hesc6095qmyxd7mws0u5ednsrdp8z0",
+ "arkadeClaimTx": "65d4dd627538ae2590f0179cf64311116832da2fb9f3c753475e7234175543f3",
+ "note": "no preimage here; the recovery note in swaps/ holds it",
+ "at": "2026-12-30T19:55:13.496Z",
+ "solverConfig": {
+  "minConfirmations": 151,
+  "minAgeSeconds": 30,
+  "quoteValiditySeconds": 900,
+  "directClaimsOnly": true,
+  "rpc": "private Alchemy Base endpoint (key not recorded here)",
+  "http": "127.0.0.1:8899 (serve; the config has no relay block, so no relay was used)"
+ },
+ "legs": {
+  "baseLock": {
+   "tx": "0xfd82bf57217111bd861097a2a86dc11f1af5d5814af507f3dc20f0f99dc3151c",
+   "block": 77349235,
+   "status": 1,
+   "event": "Lockup(preimageHash=0xde675ba3…f146, amount=170000, token=USDC, claimAddress=0xcE8A890F…33fa (solver), refundAddress=0x01735e2D…8843 (client), timelock=77449227)",
+   "who": "client locked 0.17 USDC in ERC20Swap v6 0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B"
+  },
+  "arkadeCovenantFund": {
+   "tx": "3e13d2176162f4a8ffda8f0deb16a39330bb2098209a068a648906fb3c4f4e3b",
+   "amountSats": 351,
+   "who": "solver's Arkade wallet; sent MANUALLY from that wallet to the exact covenant address the client had byte-verified, after the solver's automatic funding stalled (see anomalies.noFundRedrive)",
+   "whyManualIsSafeHere": "the row was already in funding_arkade; the pinned planner (evmReceivePlan.ts) only waits for arkadeLockupFunded in that state, then advances automatically, which it did"
+  },
+  "arkadeClaim": {
+   "tx": "65d4dd627538ae2590f0179cf64311116832da2fb9f3c753475e7234175543f3",
+   "who": "client claimed 351 sats from the covenant with the preimage, revealing it on Arkade"
+  },
+  "baseClaim": {
+   "tx": "0x0bef0f44db292a59b5a9439a3d2d2150bc80571672ca796a2f4f6cc783d996ae",
+   "block": 77350654,
+   "status": 1,
+   "who": "solver claimed the 0.17 USDC with the revealed preimage (directClaimsOnly path)",
+   "preimageCheck": "Claim event preimage 0x91e37455c0a3ce662aac0b9f45fd48d7d762ac49ac085ac63ca4518517065113; sha256(preimage) == paymentHash de675ba3f6c822ca1f8694bc2046d8f504d2c8f48bd2469714f86a406036f146 (verified locally over the private RPC)"
+  }
+ },
+ "solverRow": {
+  "id": "d61d7f16-8903-4cf7-872a-e324c194696a",
+  "finalState": "claimed",
+  "history": [
+   "2026-12-30T19:50:21Z quoted",
+   "2026-12-30T19:50:54Z quoted -> funding_arkade (depth AND age gates passed 33 s after the quote; minConfirmations=151 at 0.2 s Base blocks ~= 30.2 s >= minAgeSeconds=30)",
+   "2026-12-30T19:54:59Z funding_arkade -> awaiting_claim (observed the manual covenant fund)",
+   "2026-12-30T19:55:05Z awaiting_claim -> claiming (preimage read from the Arkade claim)",
+   "2026-12-30T19:55:08Z claiming -> claimed (claim mined)"
+  ]
+ },
+ "deltas": {
+  "clientUsdcUnits": { "before": 52795, "topUp": 120000, "locked": 170000, "after": 2795 },
+  "solverUsdcUnits": { "before": 926331, "topUp": -120000, "claimed": 170000, "after": 976331 },
+  "clientArkadeSats": { "before": 3000, "topUpToSolver": -330, "claimed": 351, "after": 3021 },
+  "solverArkadeSats": { "before": 330, "topUpFromClient": 330, "spentOnCovenantFund": -660, "ofWhichCovenant": 351, "after": 0, "note": "the 309-sat change was below the 330-sat dust floor and did not come back as a spendable vtxo; the solver logged 'POSSIBLE LOSS: balance decreased at checkpoint 342: before 660 after 0'. Exact sub-dust change mechanism UNVERIFIED; 309 sats ~= $0.149" },
+  "topUps": [
+   { "what": "0.12 USDC on Base, solver EVM wallet -> client EVM wallet, because the client's remaining 0.052795 USDC could only quote ~109 sats, below the Arkade dust floor of 330 sats (payout_below_dust -> pricing_unavailable)", "tx": "0xf9552f74ecbfdb64a2ba826d80401b438c71bd215c4d4fd3c316d02eb3344dc5", "block": 77349178 },
+   { "what": "330 sats on Arkade, client -> solver, because the solver held exactly 330 sats and the quote was 351 (insufficient_unreserved_balance)", "tx": "52d735b16b9d7185a5461aec36284f0da4ce981e535cc9b53234e986aa849834" }
+  ],
+  "netForTheSwapItself": "client paid 0.17 USDC and received 351 sats; solver paid 351 sats and received 0.17 USDC. Top-ups moved value between the same two test wallets and net out."
+ },
+ "anomalies": {
+  "firstAttemptBelowDust": "the first RFQ (52795 units ~= 109 sats) was refused with pricing_unavailable = payout_below_dust; operator info reports dustSats = vtxoMinSats = 330. No funds moved on that attempt.",
+  "noFundRedrive": "at 19:50:54Z the solver CAS'd quoted -> funding_arkade, then fundArkade failed with 'refusing to fund lockup of 351 sats: insufficient_unreserved_balance'. In the pinned planner the funding_arkade state only waits for arkadeLockupFunded (no re-drive of the spend, unlike refunding_arkade), so the row stalled until the covenant was funded manually. Restarting does not help: recovery re-ticks the same planner.",
+  "feeCapWarning": "one 'evm fee capped by policy ... raise rails.evm.base.maxFeePerGasCeiling or wait' line at 19:55:05Z; the claim mined 3 s later regardless. Cosmetic for this run.",
+  "noRpcRateLimits": "0 matches for /429|rate.?limit/i in the full solver log on the private Alchemy endpoint"
+ },
+ "notVerified": [
+  "the exact fate of the 309-sat sub-dust change output (fee burn vs parked vtxo)",
+  "settlement of the received preconfirmed vtxos on either Arkade wallet (balances are preconfirmed, settled = 0 on both)"
+ ]
+}

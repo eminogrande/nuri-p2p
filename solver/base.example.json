@@ -16,7 +16,7 @@
     "rpcUrl": "https://base-rpc.publicnode.com",
     "htlcAddress": "0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B",
     "privateKey": "<0x + 64 hex: the solver's EVM key, holding USDC and gas>",
-    "minConfirmations": 3,
+    "minConfirmations": 151,
     "minAgeSeconds": 30,
     "fastestSecondsPerBlock": 0.2,
     "slowestSecondsPerBlock": 0.25,
@@ -54,11 +54,21 @@
    "feeFlatSats": 0,
    "minUnits": "20000",
    "maxUnits": "5000000"
+  },
+  "USDC@base->arkade:BTC": {
+   "enabled": true,
+   "minSats": 100,
+   "maxSats": 20000,
+   "feeBps": 0,
+   "feeFlatSats": 0,
+   "minUnits": "20000",
+   "maxUnits": "5000000"
   }
  },
  "rfq": {
   "contractVersions": [
-   "evm-send-v1"
+   "evm-send-v1",
+   "evm-receive-v1"
   ]
  },
  "http": {

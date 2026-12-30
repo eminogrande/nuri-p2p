@@ -126,37 +126,46 @@ remain undone: this proves the artifact and its local transport only.
   `debug_traceTransaction` probe, which free Base RPCs refuse.
 - `fastestSecondsPerBlock: 0.2`, `slowestSecondsPerBlock: 0.25` — Base produces a block every 0.2 s.
   With the upstream default assumption of ~2 s the receive corridor's 60-block cutoff is 12 seconds.
-- `minConfirmations: 3`, `minAgeSeconds: 30`, `quoteValiditySeconds: 900`.
+- `minConfirmations: 151`, `minAgeSeconds: 30`, `quoteValiditySeconds: 900`. On the receive leg the
+  depth probe reads the contract `minConfirmations` blocks back, so 151 blocks at 0.2 s each also
+  satisfies the 30-second age gate in one step; 3 did not.
 - `assets."USDC@base".priceFeed` is a public spot endpoint with an RFC 6901 pointer; the token
   address must be lowercase.
 - Corridors and limits are tiny on purpose: `minSats`, `maxSats`, `minUnits`, `maxUnits`,
   `limits.maxExposedSats`.
 
-## The reverse direction, attempted and not proven
+## The reverse direction, proven with one caveat
 
-Three attempts at `USDC → arkade:BTC` (client locks USDC, solver pays sats) were refused by the
-solver with `ERC20 lock observed after the quote expired`. The client locked within seconds of the
-quote; the solver's observation came later, because
+`USDC → arkade:BTC` (client locks USDC, solver pays sats) landed on mainnet 2026-12-30:
 
-1. the solver's only Base endpoint was a free public RPC that answered `429 Rate limit exceeded`
-   during the tick loop, and
-2. a stuck row from the first failed send attempt kept the same loop busy.
+| sats | USDC | Base lock | covenant fund | Arkade claim (client) | Base claim (solver) |
+|---|---|---|---|---|---|
+| 351 | 0.170000 | `0xfd82bf57…3151c` (block 77349235) | `3e13d217…f4e3b` | `65d4dd62…543f3` | `0x0bef0f44…996ae` (block 77350654) |
 
-Each attempt left 0.2 USDC locked in the contract until `evm_timeout_block` (~5.5 h), refundable to
-the client after that. Nothing is lost; the direction is simply not proven.
+Proof: `proofs/arkade-receive-de675ba3f6c8.json`. The `Claim` event's preimage hashes to the
+payment hash, and the solver row ended `claimed`. Timeline: quote at 19:50:21Z, the solver passed
+its depth-and-age gate at 19:50:54Z (33 s, as designed: `minConfirmations: 151` at Base's 0.2 s
+blocks ≈ 30.2 s ≥ `minAgeSeconds: 30`), claimed the USDC at 19:55:08Z. No `429`/rate-limit line
+appeared on the private Alchemy RPC.
 
-Second round, with the two suspected causes removed: the solver now runs on a private Alchemy Base
-RPC, and the stuck rows were cleared (the first attempt's row was set to `refused` with a reason,
-after a backup of the database). The result did not change, and the cause is now narrower:
+**The caveat:** the covenant funding tx was sent manually from the solver's own wallet, to the exact
+covenant address the client had byte-verified. The solver's automatic funding failed with
+`insufficient_unreserved_balance` (it held 330 sats against a 351-sat quote), and the pinned
+planner does not re-drive the spend in `funding_arkade` — it only waits for the lockup to appear
+funded, then advances on its own. A manual fund therefore completes the protocol, but an unattended
+solver would have stalled. This is an upstream re-drive gap, not a config issue.
 
-- the client's `Lockup` event landed at 18:42:45, two seconds after the quote was created;
-- the quote's `valid_until` was 18:57:43 (900 s);
-- the solver refused with `ERC20 lock observed after the quote expired`, so its first observation of
-  that lock came after 18:57:43 — about fifteen minutes late.
+Two sizing lessons, both visible in the proof file:
 
-So the receive corridor's observation latency, not the RPC rate limit, is what to chase next:
-instrument the solver's receive tick, or run their receive E2E against this Base setup and see
-whether the latency is inherent. The forward direction is unaffected.
+- The quote's sats must clear the Arkade dust floor (`dustSats = vtxoMinSats = 330`), or the solver
+  refuses with `pricing_unavailable` (`payout_below_dust`). Corridor `minSats: 100` is below that
+  floor and only useful on paper.
+- The solver's Arkade wallet must hold the quoted sats *before* the RFQ, or the funding tick fails
+  as above.
+
+History: five earlier attempts failed with `ERC20 lock observed after the quote expired` — the
+observation lag that D1 chased. Each left 0.2 USDC locked in the contract until its
+`evm_timeout_block`, refundable to the client after that.
 
 ## What is not given yet
 
@@ -165,7 +174,7 @@ whether the latency is inherent. The forward direction is unaffected.
    (`proofs/card-*.json`), and a directed Nostr RFQ is proven against a local relay — but no card
    has been published to a public relay, no solver-registry lists the key, and no independent
    discovery client has resolved the market (N1-d is deferred).
-2. **The reverse direction** (`USDC → arkade:BTC`) is implemented in the client but not proven; see above.
+2. **The reverse direction** (`USDC → arkade:BTC`) is proven, with the manual-funding caveat above.
 3. **The refund path** has not been exercised; the Arkade refund window is days.
 4. **The nuri board** does not speak this yet: no `settle: "arkade-rfq-1"` method.
 5. **An independent client library.** The client is one script that uses the pinned solver's own
