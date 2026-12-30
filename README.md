@@ -149,6 +149,7 @@ parses their terms.
 | a worthless offer costs the taker nothing | **proven live** — refused against Base before any gas |
 | our order hash is what Seaport computes | **proven live** — asserted against `getOrderHash` on Base |
 | Bitcoin ↔ EVM swap settles | **proven live** — mainnet, 10,000 sats ↔ 0.05 USDC on Base, four transactions above. Proof: `proofs/swap-6534763c7ae1.json` |
+| Arkade ↔ EVM swap settles | **proven live** — mainnet, 500 Arkade sats ↔ 0.242655 USDC on Base, by two agents (client + solver, HTTP RFQ, no public discovery). Proof: `proofs/arkade-swap-45978f9d14ab.json` |
 
 Verify the swap yourself:
 

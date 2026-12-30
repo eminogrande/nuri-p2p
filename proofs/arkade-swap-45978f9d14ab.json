@@ -1,0 +1,30 @@
+{
+  "what": "one real Arkade <-> USDC swap on mainnet, both legs driven as one swap by two agents",
+  "proofBoundary": "client agent funded a covenant it derived itself; solver agent locked USDC on Base; client claimed it (revealing the secret in the Claim event); solver claimed the Arkade side",
+  "rfq": {
+    "id": "4262262bba5df6e63b78c774537a6a555aa7c332f73db0704084ecc263f5575b",
+    "relay": "HTTP POST /v1/swap (local, no public discovery)",
+    "paymentHash": "45978f9d14ab6a0cca49f2a199bef8957b92ffca8ffab6e5e7790e0202cf8cf7"
+  },
+  "agents": {
+    "client": { "arkade": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameekmf7z94s6xnymm0y7tw30ld9vqep6gzx52vxqr93tsag3mhcwjq4p0r0m", "evmClaimAddress": "0x01735e2D0d52C57434c1119Bb3D3e9b6574F8843" },
+    "solver": { "arkade": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjamec0gnn34r4rcs4y3frqtlhcyxcdxkvjk2ad0ak8t6kln6n78r9q7p9m5f9g", "evmRefundAddress": "0xce8a890f4abce10fcc8874171cd3f2956eed33fa" }
+  },
+  "contract": { "address": "0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B", "version": 6, "runtimeCodehash": "0x30bcd827d141bc50fdd776967379a184dc1eb44bb94cfafdab59de90524901b9" },
+  "amounts": { "sats": 500, "usdcUnits": 242655, "usdc": "0.242655" },
+  "chains": { "bitcoin": "Arkade VTXO on arkade.computer, covenant funded off-chain", "base": "0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B" },
+  "evidence": {
+    "covenantFundingTx": "aadaa1a3b6a51c026ca72c4288d953954daa163d69f84f90bd0fbcadeffe6002",
+    "evmLockupEvent": { "tx": "0x3a7aadde5bfff9097d24417417de5ed91710641dbea0dc70bdb67cb0cc9d5acd", "block": 77234677, "preimageHash": "0x45978f9d14ab6a0cca49f2a199bef8957b92ffca8ffab6e5e7790e0202cf8cf7", "amountUnits": "242655" },
+    "evmClaimEvent": { "tx": "0x2d04f7cfe3adcfc124ed8e31c5869ae7762820882e241595fbcd359e92636398", "block": 77234731 },
+    "arkadeClaimTx": "f791bdee575ee9ff2c595d83a686c48f1402be6ef8bdbf750fd11478537135fc"
+  },
+  "balances": {
+    "clientArkade": { "before": "500 sats in covenant + 100 sats spare", "after": "0 sats, covenant spent" },
+    "solverArkade": { "before": "0 sats", "after": "500 sats" },
+    "makerEvm": { "usdcBefore": "0.05", "usdcAfter": "0.292655", "ethBefore": "0.00225", "ethAfter": "0.00213" },
+    "solverEvm": { "usdcBefore": "1.529126", "usdcAfter": "1.286471" }
+  },
+  "note": "no preimage in this file. The recovery note in swaps/arkade-swap-45978f9d14ab.json holds it; it is gitignored.",
+  "at": "2026-12-30T14:01:00Z"
+}
