@@ -25,7 +25,10 @@ direction, no board bridge, no public discovery.
    emulator keys, VTXO expiry and operator minimum. Write them into the run log, not into the repo
    as a permanent doc. Only after this: one representative recourse estimate plus a fee reserve,
    and boarding with `MAX_SATS` and a gas check for claim and refund.
-4. `scripts/arkade-proof.mjs` (dry by default), the single driver. Before anything moves: bind the
+4. `scripts/arkade-proof.mjs` (dry by default), the single driver. The recovery note must hold
+   enough to refund both legs offline: the preimage, the Arkade covenant script and terms, the EVM
+   lock tuple, both deadlines, both addresses, every transaction identity so far, and key
+   references — nothing less. Before anything moves: bind the
    intent (RFQ id, payment hash, roles, destinations, amounts, chain, contract, expiry) to the local
    request; derive the Arkade covenant locally and compare byte-for-byte with
    `profile.lockup_address`; write the recovery note atomically (temp file + rename, mode 0600)

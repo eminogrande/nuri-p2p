@@ -14,6 +14,11 @@ Parking is not dropping: nothing here is fixed without Emin's approval.
 | P8 | `src/settle-htlc.mjs` | stale comments: "minus two Bitcoin blocks", and the Base timing note still says Flashblocks rather than Denim | comments only | next edit of that file |
 | P9 | docs | numbering drift in the earlier step versions | superseded by v3 | never |
 | P10 | `scripts/deploy-erc20swap.mjs` | it always reads the v3 artifact; a `--v6` flag must select the v6 artifact from the isolated profile | the flag does not exist yet | workstream A |
+| P12 | `scripts/prove-swap.mjs` | claim-time tip sampling creates temporary providers with no timeout and no `.destroy()`; a hung endpoint stalls the check while the window burns | the legacy script is not the Arkade driver | when the Arkade driver exists |
+| P13 | `scripts/prove-swap.mjs` | `claimCadence = min(measured, 0.2)` does not protect against Base speeding up below 0.2 s after the measurement | dust only; the 60 s floor and the pre-reveal recheck cover the observed band | if a claim window ever comes back short |
+| P14 | `src/settle-htlc.mjs` | no minimum claim window inside `takerDeadline` for callers with a tight maker deadline | legacy helper; the Arkade driver does its own window math | before any caller uses a tight deadline |
+| P15 | USDC on Base | whether `approve` needs a zero-reset for the proxy | unverified; exact-amount approval is used | first USDC lock on a fresh wallet |
+| P16 | `scripts/arkade-proof.mjs` (planned) | the upstream E2E runs on empty anvil (31337) with WETH9, not Base with USDC, so it proves the flow, not Base behaviour | Gate B is the Base rehearsal | never |
 | P11 | `package.json` | `npm test -- <name>` runs every test instead of filtering | reviewers waste a minute | next edit of the test script |
 | P6 | `src/board.mjs` | throwaway Nostr keys per publish | fine for the board; NIP-44 with Arkade needs a persistent key | v2 S9a, when the RFQ client exists |
 
