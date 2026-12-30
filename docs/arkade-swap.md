@@ -182,6 +182,34 @@ Keep solver secrets outside Git. Only send has a quote preview. For an already c
 HTTP solver, run `QUOTE_ONLY=1 node --experimental-eventsource nuri-swap.mjs 500`.
 Both funding commands in the table use the same Node flag and can spend without `--execute`.
 
+### Open RFQ over a local Nostr relay (N4, client half only)
+
+`scripts/arkade-open-rfq.mjs` publishes one plaintext `rfq_open` (kind 24860) for
+`arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589c…bda02913` under a FRESH throwaway Nostr
+key, collects the sealed kind-24859 `rfq_bid` events with `@arkade-os/swap`'s own
+`collectOpenRfqBids` (no hand-rolled socket), and then re-verifies every bid from the raw relay
+event with this repo's own nostr-tools: signature, `p` tag = our author key, `e` tag = our open
+event id, NIP-44 decryption, `open_id`, `pair`, exact requested amount, and
+`valid_until > now > bids_until`. It prints one JSON proof document and exits 1 when no bid
+verifies. The inline solver card is passed through UNVERIFIED; nothing is selected, funded or
+claimed.
+
+The solver is not needed for the local proof: `test/helpers/stub-open-rfq-bidder.mjs` answers the
+open with a hand-signed bid from a test key (its `card` is a placeholder, not a signed solver
+card). Against the strfry container above:
+
+```sh
+NOSTR_RELAY=ws://127.0.0.1:7777 node test/helpers/stub-open-rfq-bidder.mjs &
+NOSTR_RELAY=ws://127.0.0.1:7777 SATS=500 node scripts/arkade-open-rfq.mjs
+```
+
+The acceptance test is `test/arkade-open-rfq.test.mjs`, which runs the same driver as a child
+process against the in-process NIP-01 relay (`test/helpers/local-relay.mjs`, now with live
+subscription fan-out) plus a refusal case with no bidder. The driver resolves
+`@arkade-os/swap/nostr` through the pinned solver checkout (`ARKADE_SOLVER_DIR`, default
+`/root/arkade-solver`), so no new dependency is added here. Phase 3 of § 4.6 — the directed close
+against the selected bid — is not implemented.
+
 ### Directed RFQ over a local Nostr relay (no funds)
 
 The solver's `relay` command needs config only: `solver/base.example.json` now carries the local

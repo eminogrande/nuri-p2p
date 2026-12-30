@@ -2,6 +2,10 @@
 // relays in DEFAULT_RELAYS. It speaks just enough of NIP-01 for src/board.mjs:
 // EVENT in, REQ in, OK/EVENT/EOSE out. Signatures are verified with the same
 // nostr-tools the board signs with, so a malformed or unsigned event cannot pass.
+// Open subscriptions are live too (NIP-01 REQ stays open until CLOSE): an event
+// accepted after a REQ is forwarded to every subscriber whose filter it matches,
+// which is how the ephemeral kind-24860/24859 open-RFQ traffic reaches a solver
+// that subscribed before the request was published.
 import { WebSocketServer } from "ws";
 import { verifyEvent } from "nostr-tools/pure";
 
@@ -53,9 +57,13 @@ export async function startLocalRelay({ host = "127.0.0.1", port = 0 } = {}) {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(frame));
   };
 
+  // socket -> subscription id -> filters, for live delivery after EOSE.
+  const subscriptions = new Map();
+
   wss.on("connection", (ws) => {
     sockets.add(ws);
-    ws.on("close", () => sockets.delete(ws));
+    subscriptions.set(ws, new Map());
+    ws.on("close", () => { sockets.delete(ws); subscriptions.delete(ws); });
     ws.on("error", () => { /* a client hanging up is not a relay failure */ });
     ws.on("message", (data) => {
       let msg;
@@ -74,6 +82,11 @@ export async function startLocalRelay({ host = "127.0.0.1", port = 0 } = {}) {
         try { valid = verifyEvent(event); } catch { /* reported below */ }
         if (!valid) return send(ws, ["OK", event.id, false, "invalid: bad signature"]);
         stored.set(event.id, event);
+        for (const [socket, subs] of subscriptions) {
+          for (const [sub, filters] of subs) {
+            if (filters.some((f) => matchesFilter(event, f))) send(socket, ["EVENT", sub, event]);
+          }
+        }
         return send(ws, ["OK", event.id, true, ""]);
       }
 
@@ -83,13 +96,17 @@ export async function startLocalRelay({ host = "127.0.0.1", port = 0 } = {}) {
           return send(ws, ["NOTICE", "invalid: subscription id must be a string"]);
         }
         const filters = msg.slice(2).filter((f) => f && typeof f === "object");
+        subscriptions.get(ws).set(sub, filters);
         for (const event of query([...stored.values()], filters)) {
           send(ws, ["EVENT", sub, event]);
         }
         return send(ws, ["EOSE", sub]);
       }
 
-      if (type === "CLOSE") return; // nothing to unsubscribe; queries are one-shot
+      if (type === "CLOSE") {
+        if (typeof msg[1] === "string") subscriptions.get(ws)?.delete(msg[1]);
+        return;
+      }
       return send(ws, ["NOTICE", `unsupported: ${type}`]);
     });
   });
