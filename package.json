@@ -16,7 +16,8 @@
     "prove": "node scripts/prove.mjs",
     "prove:swap": "node scripts/prove-swap.mjs",
     "prove:stale": "node scripts/prove-stale.mjs",
-    "deploy:erc20swap": "node scripts/deploy-erc20swap.mjs"
+    "deploy:erc20swap": "node scripts/deploy-erc20swap.mjs",
+    "publish:card": "node scripts/publish-solver-card.mjs"
   },
   "dependencies": {
     "@noble/curves": "^2.4.0",
