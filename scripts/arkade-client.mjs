@@ -4,16 +4,21 @@
 //
 // usage: node --experimental-eventsource nuri-swap.mjs [sats]
 //        node --experimental-eventsource nuri-swap.mjs --resume swaps/arkade-swap-<hash>.json
+// HTTP is the default. For a directed Nostr RFQ instead, set NOSTR_RELAY and
+// SOLVER_NOSTR_PUBKEY; QUOTE_ONLY=1 stops after the verified quote, before funding.
 import { hex } from '@scure/base'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { ethers } from '/root/nuri-p2p/node_modules/ethers/lib.esm/index.js'
 import { ArkAddress, RestEmulatorProvider } from '@arkade-os/sdk'
-import { findLockups } from './packages/solver-app/dist/index.js'
+import { findLockups, deriveNostrIdentity } from './packages/solver-app/dist/index.js'
 import { clientFundedLockupScript } from './packages/solver-arkade/dist/arkade/quoteLockup.js'
 import { evmSendRequest } from '@arkade-os/swap/advanced'
 import { openContext } from './nuri-arkade.mjs'  // from the same checkout
-import { verifyArkadeRfqQuote } from '../src/arkade-quote.mjs'
+// Absolute repo paths, like ethers above: this file is copied next to nuri-arkade.mjs
+// in the pinned solver checkout before it is run.
+import { verifyArkadeRfqQuote } from '/root/nuri-p2p/src/arkade-quote.mjs'
+import { requestRfqQuote } from '/root/nuri-p2p/src/arkade-rfq-nostr.mjs'
 
 const say = (...a) => console.log(...a)
 const fail = (m) => { console.error('FAILED:', m); process.exit(1) }
@@ -123,8 +128,26 @@ const paymentHash = hex.encode(sha256(Buffer.from(preimage, 'hex')))
 const rfqId = hex.encode(crypto.getRandomValues(new Uint8Array(32)))
 const senderPubkey = await ctx.identity.xOnlyPublicKey()
 const request = evmSendRequest({ rfqId, tokenAddress: USDC, paymentHash, evmClaimAddress: CLAW, refundAddress, senderPubkey, amountSats: AMOUNT })
-const res = await fetch(`${SOLVER_URL}/v1/swap`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) })
-const quote = await res.json()
+let quote
+if (process.env.NOSTR_RELAY) {
+  if (!process.env.SOLVER_NOSTR_PUBKEY) fail('NOSTR_RELAY needs SOLVER_NOSTR_PUBKEY (the solver relay-mode log prints it)')
+  // The BIP86 wallet key, not generateSecretKey: the solver seals its reply to
+  // this pubkey, and openContext's signing identity must be exactly that key.
+  const storeFile = process.env.NURI_ARKADE_FILE ?? '/root/nuri-p2p/swaps/arkade.json'
+  const store = JSON.parse(readFileSync(storeFile, 'utf8'))
+  const nostrIdentity = deriveNostrIdentity(store.client.mnemonic, true)
+  if (nostrIdentity.pubkey !== hex.encode(senderPubkey)) fail('the derived Nostr key is not the client wallet identity')
+  say('RFQ over Nostr:', process.env.NOSTR_RELAY, 'as', nostrIdentity.pubkey, 'to', process.env.SOLVER_NOSTR_PUBKEY)
+  quote = await requestRfqQuote(request, {
+    relayUrl: process.env.NOSTR_RELAY,
+    identity: nostrIdentity,
+    solverPubkey: process.env.SOLVER_NOSTR_PUBKEY,
+  }).catch((error) => fail(`Nostr RFQ failed: ${error.message}`))
+} else {
+  say('RFQ over HTTP:', SOLVER_URL)
+  const res = await fetch(`${SOLVER_URL}/v1/swap`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) })
+  quote = await res.json()
+}
 if (quote.type === 'rfq_refusal') fail(`solver refused: ${quote.reason} ${JSON.stringify({ field: quote.field, actual: quote.actual, expected: quote.expected })}`)
 const p = quote.profile ?? {}
 const verdict = verifyArkadeRfqQuote(quote, {
@@ -133,6 +156,11 @@ const verdict = verifyArkadeRfqQuote(quote, {
 }, { now: Math.floor(Date.now() / 1000) })
 if (!verdict.ok) fail(`quote check failed: ${verdict.reason}`)
 say('quote accepted: to', quote.to_amount, 'units for', quote.from_amount, 'sats; timeout block', p.evm_timeout_block)
+if (process.env.QUOTE_ONLY === '1') {
+  say('QUOTE_ONLY=1: verified quote received; stopping before covenant funding')
+  await ctx.wallet.dispose?.()
+  process.exit(0)
+}
 
 const script = clientFundedLockupScript(
   { providerPubkey: quote.solver_pubkey, serverPubkey: hex.encode(serverKey), emulatorPubkey, receiverPkScript: p.receiver_pk_script },

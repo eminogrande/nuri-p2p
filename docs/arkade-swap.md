@@ -66,6 +66,35 @@ The client script is `scripts/arkade-client.mjs` in this repo. It imports the pi
 output, so it runs from inside an `intent-solver` checkout. It refuses to fund unless the covenant
 it derives matches the quote.
 
+### Directed RFQ over a local Nostr relay (no funds)
+
+The solver's `relay` command needs config only: `solver/base.example.json` now carries the local
+`relay.url`, `relay.protocol: "nostr"`, and heartbeat path. Start it with `relay` instead of `serve`;
+its `relay ingress open ... as <pubkey>` line is the `SOLVER_NOSTR_PUBKEY` the client needs.
+
+For a local relay, this disposable container has no public relay anywhere in the path. The default
+image policy blocks every pubkey, so the local-only invocation disables that write policy:
+
+```sh
+docker run --rm -p 127.0.0.1:7777:7777 --entrypoint sh dockurr/strfry -c '
+  cd /app && mkdir -p strfry-db &&
+  sed "s#plugin = \"/app/write-policy.py\"#plugin = \"\"#" /etc/strfry.conf.default > /etc/strfry.conf &&
+  ./strfry relay'
+
+SOLVER_CONFIG=$PWD/base.config.json node --experimental-eventsource packages/solver-app/dist/cli.js relay
+NOSTR_RELAY=ws://127.0.0.1:7777 \
+SOLVER_NOSTR_PUBKEY=<pubkey from the solver's relay-ingress line> \
+QUOTE_ONLY=1 node --experimental-eventsource nuri-swap.mjs 500
+```
+
+The client derives its Nostr key from the same client wallet mnemonic that `openContext` uses,
+asserts it equals `ctx.identity.xOnlyPublicKey()`, publishes `evmSendRequest` as NIP-44 kind 24859
+to the solver pubkey, and accepts only a valid solver-signed reply addressed to that same key.
+`src/arkade-rfq-nostr.mjs` is transport only; `verifyArkadeRfqQuote` still checks the decoded quote.
+`QUOTE_ONLY=1` exits before deriving, writing a recovery note for, or funding a covenant. Leave it
+unset for a real swap. Leave `NOSTR_RELAY` unset for the unchanged HTTP path (`SOLVER_URL` selects
+the HTTP solver as before).
+
 ## The solver config that ran
 
 `solver/base.example.json`, with the two secrets removed. Notes that mattered:
@@ -108,8 +137,9 @@ whether the latency is inherent. The forward direction is unaffected.
 
 ## What is not given yet
 
-1. **Public discovery.** The solver answered over a local HTTP endpoint. No kind-38859 card with EVM
-   markets was published, and no Nostr RFQ was used.
+1. **Public discovery.** The mainnet swaps used a local HTTP endpoint. No kind-38859 card with EVM
+   markets was published. A directed Nostr RFQ is now proven against a local relay, but public card
+   publication and discovery are still unproven.
 2. **The reverse direction** (`USDC → arkade:BTC`) is implemented in the client but not proven; see above.
 3. **The refund path** has not been exercised; the Arkade refund window is days.
 4. **The nuri board** does not speak this yet: no `settle: "arkade-rfq-1"` method.

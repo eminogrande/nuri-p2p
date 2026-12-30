@@ -65,6 +65,11 @@
   "host": "127.0.0.1",
   "port": 8899
  },
+ "relay": {
+  "url": "ws://127.0.0.1:7777",
+  "protocol": "nostr",
+  "healthPath": "/root/nuri-p2p/swaps/solver-data/relay-health"
+ },
  "storage": {
   "dir": "/root/nuri-p2p/swaps/solver-data"
  }
