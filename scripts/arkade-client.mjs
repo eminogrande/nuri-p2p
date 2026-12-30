@@ -12,7 +12,7 @@ import { ArkAddress, RestEmulatorProvider } from '@arkade-os/sdk'
 import { findLockups } from './packages/solver-app/dist/index.js'
 import { clientFundedLockupScript } from './packages/solver-arkade/dist/arkade/quoteLockup.js'
 import { evmSendRequest } from '@arkade-os/swap/advanced'
-import { openContext } from './nuri-arkade.mjs'  # from the same checkout
+import { openContext } from './nuri-arkade.mjs'  // from the same checkout
 import { verifyArkadeRfqQuote } from '../src/arkade-quote.mjs'
 
 const say = (...a) => console.log(...a)
