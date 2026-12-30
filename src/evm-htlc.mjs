@@ -43,6 +43,20 @@ export function claimDeadlineOk(timelock, tip) {
 }
 
 /**
+ * Is there enough wall clock left to claim AND be mined before the refund opens?
+ * `tip < timelock` is not enough: on a 0.2 s chain, tip == timelock - 1 is one
+ * block from a refund. Require `minSeconds` of real time left, converted with the
+ * measured seconds-per-block.
+ */
+export function claimWindowOk(timelock, tip, { secondsPerBlock, minSeconds }) {
+  assertBlockHeight(timelock);
+  if (!Number.isSafeInteger(tip) || tip < 0) throw new Error("tip must be a block height");
+  if (!(secondsPerBlock > 0)) throw new Error("secondsPerBlock must be positive");
+  if (!(minSeconds >= 0)) throw new Error("minSeconds must not be negative");
+  return (timelock - tip) * secondsPerBlock >= minSeconds;
+}
+
+/**
  * The value key ERC20Swap stores in `swaps`. The contract computes
  * keccak256(abi.encodePacked(preimageHash, amount, tokenAddress, claimAddress,
  * refundAddress, timelock)) — packed, in that exact order.

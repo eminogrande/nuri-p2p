@@ -1,191 +1,234 @@
-# Arkade ↔ EVM in 18 reviewable steps
+# Arkade ↔ EVM in reviewable steps (v2, after two independent reviews)
 
-Companion to `arkade-plan.md`. Every step is one PR, one sitting, under an hour of your reading.
-No step starts without your "go". Nothing here is done yet.
+Supersedes v1. v1 was reviewed by Codex and by Antigravity; both said **do not proceed as written**.
+This version fixes what they found. Nothing here is built yet.
 
-## Review protocol (the anti-slop rules)
+## What the reviews changed
 
-1. One PR per step. Diff, the test command, and at most three bullets on what to check.
+| v1 problem | v2 fix |
+|---|---|
+| Deadline inequalities written by corridor name, sign ambiguous vs multi-day Arkade windows | P0: one truth table by asset direction, in wall-clock seconds, with a test that each direction rejects the other's ordering |
+| `encodingFor(version, codehash)` impossible: immutable `DOMAIN_SEPARATOR` makes runtime hash unique per chain and address | P2: explicit allowlist of `{chainId, address, version, runtimeCodehash}`, one entry per deployment, checked by client and solver before approval or funding |
+| v6 vendored into `contracts/v6/` under one Foundry profile: artifact collision, and repo pins solc 0.8.28 while v6 needs `^0.8.33` | P1: separate profile `[profile.v6]` with `src = "contracts/v6"`, `out = "contracts/out-v6"`, its own solc pin. No renaming of vendored files |
+| v6 `lock`/`refund` arity asserted, then called unverified | S2 resolves arity, selectors and the full key vector from the vendored source, with a forge test. No "unverified until later" |
+| S4 spent mainnet gas in Phase 0; S7/S8 could invite deposits before the client existed | S4 split: local deploy first, mainnet deploy after the regtest gates. S7/S8 private until both dust directions clear |
+| No recovery-ledger step before mainnet | P4: atomic recovery note before the first broadcast, crash-resume test, hard gate |
+| Covenant byte-compare after the first lock | S11b: derive and compare **before** either first lock |
+| Solver's 20+40 block cutoff is 12 s on Base; cadence treated as a point | P3: `[fastest, slowest]` seconds-per-block bounds; gate that quote lifetime admits the finality policy; reject configs that cannot |
+| `MIN_GAP_SECONDS` documented as 4200 | Code is `2*600+3600` = **4800**. Fixed in `SCHEMA.md`, plan, and in code: `takerDeadline` slack now scales with the maker's chain, claim needs real seconds left, refund filters the funded outpoint |
+| Indicative open-RFQ bid treated as binding in S17 | S17: selection goes through directed close into the tested adapter |
+| Arkade's operator cosigning vs `SCHEMA.md`'s "no operator" rule | P5: decide the trust class before S16 |
+
+## Review protocol (unchanged, plus two rules)
+
+1. One PR per step. Diff, the test command, at most three bullets on what to check.
 2. Every guard ships with a test that goes red when the guard is deleted. The PR pastes the red run.
-3. You run the test command yourself before merging. My word is not the gate; the run is.
-4. Upstream code is never improved. Vendored contracts and SDKs are byte-identical to a tag or
-   commit; the PR shows the empty diff against upstream.
-5. No mainnet money before Phase 3, and only dust, with caps the code enforces (`MAX_SATS`,
-   `MAX_UNITS`), refused above the cap.
-6. Anything not verified is written as **unverified** in the PR, not asserted.
-7. A step that finds a surprise stops. The surprise becomes its own step. No "while I'm here".
+3. You run the test command yourself before merging.
+4. Upstream code is never improved; the PR shows the empty diff against the pinned upstream.
+5. Mainnet **value** moves only in Phase 3, dust, under caps the code enforces. Mainnet **gas** for a
+   contract deploy is the one earlier exception, and only in the step that says so.
+6. Anything not verified is written as **unverified** in the PR.
+7. A step that finds a surprise stops; the surprise becomes its own step.
+8. Every step states a reviewer command that is safe to run twice (dry or idempotent).
+9. No step publishes to a public relay while real funds are at stake in an untested path.
 
-## Phase 0 — the contract (nuri only, no Arkade code, no money)
+## Pre-gates (write these before any implementation step)
 
-### S1 Vendor Boltz v6 `ERC20Swap`
-- Change: copy `ERC20Swap.sol` + `TransferHelper.sol` from `BoltzExchange/boltz-core` @
-  `a932d49` into `contracts/v6/`, unmodified. Note the commit in `contracts/README.md`.
-- Proof: `diff` against the clone is empty; `forge build` passes.
-- You check: the two files are upstream bytes. The `version` constant in the source reads `6`.
-- Size: 20 min.
+### P0 Direction truth table
+- For both directions: who holds `P`, who locks first, which leg's refund opens first, in wall-clock
+  seconds, and which side's claim window must survive the other's reveal.
+- Cross-check against `intent-solver` @ `59e87dc`: `spec/tla/EvmSend.tla`, `spec/tla/EvmReceive.tla`,
+  `docs/rfq-protocol.md` L1568–1627.
+- Ship as `docs/arkade-ordering.md` plus a test that each direction refuses the other's ordering.
+- Reviewer command: `npm test -- ordering`. Size: 3 h.
 
-### S2 Forge test: version and key vector for v6
-- Change: `test/contracts/ERC20SwapKeyV6.t.sol` mirrors the v3 test: deploy, lock with fixed fields,
-  assert `version() == 6` and `hashValues(...) == <vector>`.
-- Proof: `forge test`; the vector is the `abi.encode` key the worker computed on-chain for the
-  Arbitrum deployment (`0x541aceb8…02358e`).
-- You check: the vector equals what you get from the contract yourself, once, with `cast call`.
+### P1 Toolchain for v6
+- `[profile.v6]` in `foundry.toml`: `src = "contracts/v6"`, `out = "contracts/out-v6"`, solc `0.8.33`.
+- Reviewer command: `forge build --profile v6` with v3 build still green.
+- Size: 1 h.
+
+### P2 Contract identity
+- `contractFacts(provider, address)` → `{ chainId, address, version, runtimeCodehash }`.
+- `src/contracts.mjs`: allowlist of known deployments. `requireKnownContract(facts)` throws otherwise.
+- Tested with a local anvil deployment fixture, so it ships before the mainnet deploy.
+- Reviewer command: `npm test -- contracts`. Size: 2 h.
+
+### P3 Cadence and finality as intervals
+- `measuredBlockSeconds(provider, { sample = 6000 })` → `{ fastest, slowest, mean }`.
+- Deadline math takes the bounds: slowest for the earlier deadline, fastest for the later one.
+- Separate finality policy (`minConfirmations`, `minAgeSeconds`) from cadence.
+- Gate: the configured quote lifetime must admit the finality policy; refuse configs that cannot.
+- Note: the solver's own 20+40 block cutoff is 12 s on Base. That is their code; P3 states the
+  requirement, S6 proves whether their config can meet it.
+- Reviewer command: `npm test -- cadence`. Size: 3 h.
+
+### P4 Recovery ledger
+- `src/recovery.mjs`: atomic write (temp file + rename, mode 0600) of preimage, terms, addresses,
+  tx hashes, before the first broadcast and again before revealing `P`.
+- `resume()` re-reads the note and continues; a test kills the process mid-run and resumes.
+- Hard gate before Phase 3.
+- Reviewer command: `npm test -- recovery`. Size: 4 h.
+
+### P5 Trust class decision
+- Decide and write: Arkade methods are a separate trust class (operator cosigns every spend,
+  unilateral exit after a delay). `SCHEMA.md` must say so before S16, not after.
+- Size: 30 min, you decide.
+
+## Phase 0 — the contract, locally
+
+### S1 Vendor Boltz v6, build in its own profile
+- Copy `ERC20Swap.sol` + `TransferHelper.sol` from `boltz-core` @ `a932d49` into `contracts/v6/`.
+- Reviewer command: `diff` against the clone (empty), `forge build --profile v6`.
 - Size: 30 min.
 
+### S2 Resolve v6 ABI and key vector from source
+- From the vendored source: `lock` and `refund` overload arities, `claim` overloads, selectors,
+  `hashValues` argument order, `VERSION`.
+- `test/contracts/ERC20SwapKeyV6.t.sol`: fixed six inputs → assert `hashValues == <vector>` and
+  `swaps(key)` after `lock`. The vector's six inputs are written in the test, not elided.
+- Reviewer command: `forge test --profile v6`. Size: 1 h.
+
 ### S3 `src/evm-htlc.mjs` serves both encodings, explicitly
-- Change: `swapKey(sw, { encoding })` where `encoding` is `"packed"` (v3) or `"encoded"` (v6);
-  no default. New `contractFacts(provider, address)` reads `version()` and `codehash`.
-  `encodingFor(version, codehash)` returns an encoding only for a known pair, else throws.
-- Proof: JS tests for both vectors; a test that an unknown `version()`/codehash pair throws; a test
-  that `swapKey` without `encoding` throws. Red run when the throw is removed.
-- You check: there is no code path that picks an encoding from the address or the name.
+- `swapKey(sw, { encoding })`, no default; `encoding` comes from `requireKnownContract` facts.
+- `isLocked(provider, key, swap, { blockTag })` optional tag; a wrong-contract read throws.
+- `preimageFromClaimTx` reads the `Claim` log from a successful canonical receipt at `swap` and
+  checks `sha256(preimage) === expectedHash`; calldata parsing stays only as a checked fallback.
+- Bigint amounts supported (18-decimal tokens exceed `Number.isSafeInteger`).
+- Reviewer command: `npm test -- evm-htlc`, with red runs pasted for each removed guard.
+- Size: 1 day.
+
+## Phase 1 — their solver, our machine, nothing public, no money
+
+### S4 Local v6 deployment (anvil)
+- Deploy v6 to anvil; add the allowlist entry; assert facts and the key vector on chain.
+- Reviewer command: `node scripts/deploy-erc20swap.mjs --v6 --anvil` (idempotent, no mainnet).
+- Size: 1 h. **Mainnet deploy moves to S16.**
+
+### S5 Their EVM end-to-end suite green here, unmodified
+- Clone at `59e87dc`, run the `evm` e2e group on their stack.
+- Reviewer command: the runbook line in `docs/arkade-runbook.md`, run twice.
 - Size: 2 h.
 
-### S4 Deploy v6 on Base
-- Change: `scripts/deploy-erc20swap.mjs` takes `--v6`; writes `proofs/erc20swap-v6-deploy.json`.
-  `src/constants.mjs` gains `ERC20SWAP_V6 = { address, version: 6, codehash }` next to the v3 entry
-  (same shape for both).
-- Proof: dry run, then `--execute`; read-back asserts `version()`, codehash, `swaps(bytes32(0)) ==
-  false`, and `hashValues(vector) == 0x541aceb8…`.
-- You check: the proof file's codehash equals `cast code` hashed by you.
-- Size: 1 h, 1 cent.
-- **Gate 0:** v6 deployed, both encodings tested, no default anywhere.
-
-## Phase 1 — their solver on our machine, no money
-
-### S5 Their EVM end-to-end suite runs green here, unmodified
-- Change: none in their repo. A runbook section in `docs/arkade-runbook.md`: clone at `59e87dc`,
-  `pnpm install`, start their e2e stack (anvil + flat price feed), run the `evm` e2e group.
-- Proof: the group passes: `evmErc20Swap`, `evmQuote`, `evmSendSwap`, `evmReceiveSwap`,
-  `evmReceiverFunding`, `priceFeed`.
-- You check: nothing was patched to make it pass. The runbook reproduces it twice.
-- Size: 2 h.
-
-### S6 Base config, corridors dark, boots against real Base
-- Change: `solver/base.config.json` (committed, no secrets): `rails.evm.base` with our v6 address,
-  measured cadence (`fastestSecondsPerBlock`, `slowestSecondsPerBlock` from a 6000-block sample),
-  explicit `minConfirmations` and `minAgeSeconds`, `directClaimsOnly: true` (our claims are EOAs).
-  `assets."USDC@base"`, `assets."EURC@base"`, both corridors `enabled: false`.
-- Proof: the solver boots against a Base RPC with no refusals; flipping any value to a typo is
-  refused at boot (their config layer does this; we only confirm).
-- You check: every cadence and finality number is written down with where it was measured.
-- Size: 2 h.
-
-### S7 Corridors enabled, quote only, nothing funded
-- Change: `enabled: true` with `_MAX_SATS` at 20,000 sats and token max at 1 unit; price feed for
-  USDC and EURC named. No Arkade float yet, so a quote is all that can happen.
-- Proof: an `rfq_request` from their own test client returns an `rfq_quote` with `evm_timeout_block`,
-  `evm_refund_address`, `refund_locktime`, `solver_pubkey`, `valid_until`. We do not fund.
-- You check: `evm_timeout_block` is a height far enough away in **seconds** (Base is 0.2 s/block);
-  compute it by hand from the quote.
+### S6 Base config, corridors dark
+- `solver/base.config.json`, no secrets: `rails.evm.base` pointing at the **anvil** address first,
+  explicit cadence bounds, explicit `minConfirmations`/`minAgeSeconds`, `directClaimsOnly: true`.
+- Price feed per asset: source URL, staleness limit, spread bound, depeg guard — written down.
+- Sub-second `secondsPerBlock` handling in their config verified (does it truncate margins to 0?).
+- Reviewer command: solver boots; a typo in any value is refused at boot.
 - Size: 3 h.
 
-### S8 Publish a version-1 card with the EVM markets
-- Change: `solver card` with `version: 1`, markets `arkade:bitcoin/slip44:0` ↔
-  `eip155:8453/erc20:0x8335…2913` and the EURC one, `price_feed` per market, relay
-  `wss://nostr.arkade.sh`. Publish with their publisher; pin the same JSON in our repo.
-- Proof: their `@arkade-os/solver-discovery` client resolves the card from the relay and lists both
-  markets; a version-0-only reader rejects the whole card (their rule; we confirm).
-- You check: the card's `sig` verifies against our `discovery_pubkey`; fee and bounds match config.
+### S7 Quote only, private, funding disabled
+- Corridors enabled against anvil with caps; `rfq_request` from our minimal client (S9a) returns a
+  quote. No funding path reachable: the solver has no float and the corridor's funding is disabled.
+- Prove the quote's `evm_timeout_block` leaves the required wall-clock window at measured bounds.
+- Reviewer command: `node scripts/arkade-quote.mjs --anvil` (dry).
 - Size: 3 h.
-- **Gate 1:** a stranger's Arkade client can find our solver and get a quote. No money moved yet.
 
 ## Phase 2 — our client, regtest loop, no money
 
-### S9 Request and quote wire, with refusal list
-- Change: `src/arkade-rfq.mjs`: `rfqRequest` (includes `profile.emulator_pubkey`), `readQuote`,
-  `verifyQuote` refusing: unknown `contract_version`, missing binding fields, `valid_until` passed,
-  `evm_chain_id` ≠ 8453, `evm_contract_address` ≠ our v6, deadlines unordered
-  (`evm_timeout + margin ≤ refund_locktime` for receive, the reverse for send), cadence mismatch.
-- Proof: tests from recorded quote fixtures (one good, one per refusal). Red run for the deadline
-  check.
-- You check: the refusal list matches `rfq-protocol.md` § 6 and § 9 line by line.
-- Size: 1 day.
+### S9a Direction-specific wire fixtures and a minimal request client
+- `src/arkade-rfq.mjs`: `rfqRequest` / `readQuote` per direction, from fixtures captured at
+  `59e87dc`. At that revision `emulator_pubkey` is optional (defaults to the solver's key) and the
+  EVM quote carries no `contract_version`: bind the quote instead to the authenticated solver,
+  `rfq_id`, pair, amounts, payment hash and expected contract profile.
+- Reviewer command: `npm test -- arkade-rfq`. Size: 1 day. **Before S7.**
 
-### S10 EVM lock and verification on regtest
-- Change: `src/arkade-evm-leg.mjs`: approve, 5-arg or 6-arg `lock` as the v6 contract wants
-  (check: v6 `lock` takes 6 args), `swaps(key)` check, depth and age finality, claim with `P`,
-  refund after timeout. Reuses `src/evm-htlc.mjs` with `encoding: "encoded"`.
-- Proof: against their anvil stack: lock visible to their solver, their solver logs the lock.
-- You check: `key` is computed with `encoding: "encoded"` and cross-checked against
-  `hashValues` on chain before we trust `swaps(key)`.
-- Size: 1 day.
+### S10 EVM leg on anvil, with full evidence
+- Approve, lock, `swaps(key)` at a pinned block, depth + age finality, claim, refund.
+- Evidence required before advancing: known contract facts, exact swap tuple, successful canonical
+  receipt at `swap`, `Claim` event, `sha256(preimage) == expectedHash`, configured depth and age.
+- Token allowlist: only USDC and EURC; verify actual funding (`safeTransferTokenFrom` accepts empty
+  return data, so an EOA "token" would lock nothing).
+- Never reuse a `preimageHash`.
+- Reviewer command: `npm test -- arkade-evm` plus one anvil run. Size: 1 day.
 
-### S11 Regtest loop, EVM → Arkade, claim path
-- Change: `scripts/prove-arkade.mjs` (dry by default): request, verify quote, lock on anvil,
-  wait for the solver's Arkade funding, **byte-compare** `profile.lockup_address` with our local
-  derivation of the covenant, claim Arkade, confirm the solver claimed EVM.
-- Proof: loop green on regtest twice in a row.
-- You check: the byte comparison is real: change one byte in the derivation and the script refuses.
-- Size: 1 day. Needs `@arkade-os/sdk@0.5.20` + `@arkade-os/swap@0.1.22` for `VHTLC.ScriptV2`
-  (removed upstream in 0.1.24); the PR states that pin and why.
+### S11a Pinned SDK and standalone covenant derivation
+- Install `@arkade-os/sdk@0.5.20` + `@arkade-os/swap@0.1.22` (VHTLC.ScriptV2 was removed in 0.1.24).
+- Standalone tests: derive the covenant from `(P, refund_locktime, solver_pubkey, receiver_pk_script,
+  own keys, operator key, emulator key, delay ladder)`; one byte changed → different address.
+- Reviewer command: `npm test -- vhtlc`. Size: 4 h.
 
-### S12 Regtest loop, Arkade → EVM, and both refund paths
-- Change: same script, other direction, plus `--refund`: nobody claims, both refund at their
-  deadlines.
-- Proof: three green runs.
-- You check: refund happens at the deadline the **contract** enforces, not when our clock says so.
+### S11b Regtest loop, EVM → Arkade, claim path
+- Order: request → verify quote → **derive covenant and byte-compare `profile.lockup_address` before
+  either first lock** → lock on anvil → wait for the solver's Arkade funding → claim → confirm the
+  solver claimed EVM.
+- Reviewer command: `node scripts/prove-arkade.mjs --anvil`, twice. Size: 1 day.
+
+### S12a Regtest loop, Arkade → EVM, claim path
+- Same script, other direction. Size: 4 h.
+
+### S12b Failure paths
+- Refunds in both directions at the contract's deadline.
+- Restart recovery (kill mid-run, resume from the note).
+- Late funding, a reorg on the EVM side, and a secret exposed by a failed claim.
+- Reviewer command: `npm test -- arkade-failures` plus the script's `--fail=<case>` runs.
 - Size: 1 day.
-- **Gate 2:** both directions and both refunds green on regtest. Only now is mainnet allowed.
+- **Gate 2:** both directions and every failure path green on regtest.
 
 ## Phase 3 — mainnet, dust
 
-### S13 Board sats into Arkade, record the exit cost
-- Change: `scripts/arkade-board.mjs`: board ~10,000 sats from our maker wallet to an Arkade
-  address via the SDK; then `UnilateralExit.estimate` read-only.
-- Proof: VTXO visible in the wallet; `txCount`, `totalFeeSats`, `recoveredSats` written to
-  `proofs/arkade-board.json`.
-- You check: exit fee against the amount boarded. If exit costs more than the VTXO holds, stop.
-- Size: 2 h, one on-chain tx.
+### S13 Board sats, verify the real operator first
+- Read the operator's enforced parameters (delay ladder, co-signer keys, VTXO expiry) and record them.
+- Board ~10,000 sats under `MAX_SATS`; `UnilateralExit.estimate` read-only.
+- Refuse if exit cost exceeds what the VTXO holds.
+- Reviewer command: `node scripts/arkade-board.mjs` (dry first). Size: 2 h + one tx.
 
-### S14 One mainnet swap, EVM → Arkade
-- Change: `prove-arkade.mjs --mainnet` with `MAX_SATS = 20000`, `MAX_UNITS = 1 USDC` enforced in
-  code. 0.05 USDC ↔ ~10,000 sats. Claim path.
-- Proof: `proofs/arkade-swap-<hash>.json` with both legs, balances before and after, byte
-  comparison result.
-- You check: you hold the Arkade key too; the VTXO lands at an address you control.
-- Size: 1 h run + your review.
+### S14 Mainnet v6 deploy
+- Deploy v6 to Base; add the allowlist entry; assert facts, selectors and the key vector.
+- Reviewer command: `node scripts/deploy-erc20swap.mjs --v6 --execute`. Size: 1 h, 1 cent.
 
-### S15 One mainnet swap, Arkade → EVM
-- Change: same script, other direction, the boarded sats as the Arkade leg.
-- Proof: as above. Refund path stays on regtest only: the Arkade refund window is days.
-- You check: the EVM lock is at our v6 address and `swaps(key)` is true before we reveal anything.
-- **Gate 3:** one proof each direction. The route is live for us.
+### S15 Mainnet swap, EVM → Arkade
+- Caps in code: `MAX_SATS`, `MAX_UNITS` for **both** USDC and EURC; refuse above.
+- A quote that fits both asset bounds and the Arkade minimum after fees, priced from a correct
+  directional feed. Gas budget for claim **and** refund. Aggregate exposure cap.
+- Chain-scoped, verified RPCs; restart-safe transaction tracking (our `fill.mjs` hardcodes Base).
+- Reviewer command: dry, then `--execute`. Size: 1 h + your review.
 
-## Phase 4 — nuri board bridge
+### S16 Mainnet swap, Arkade → EVM
+- Same, other direction, with the boarded sats. Refund path stays on regtest: the Arkade window is days.
+- **Gate 3:** one proof each direction.
 
-### S16 `settle: "arkade-rfq-1"` on the board
-- Change: `src/settle-arkade.mjs` registering `{ id, parse, describe }`: legs `arkade:` ↔
-  `eip155:8453/erc20:`; `parse` refuses what S9 refuses; still `no_adapter_yet` until S17.
-- Proof: board tests, same style as `settle-htlc.mjs`.
+## Phase 4 — public, then the board
+
+### S17 Publish the version-1 card
+- Only after Gate 3. Before that: local pin or inline bid for discovery tests.
+- Markets `arkade:bitcoin/slip44:0` ↔ `eip155:8453/erc20:0x8335…2913` and the EURC one; our own
+  publisher, since the pinned reference publisher drops EVM markets.
+- Reviewer command: a discovery client resolves it; a v0-only reader rejects it whole.
+- Size: 3 h.
+
+### S18 `settle: "arkade-rfq-1"` on the board
+- `src/settle-arkade.mjs` with `{ id, parse, describe }`; state the import point in `board.mjs`
+  (today it imports only `settle-seaport.mjs`) and that `fetchIntents` passes no `heights`, so
+  deadline-class `parse()` answers `need_chain_heights`.
+- The quote verifier must require the signer to equal the quoted refund address.
 - Size: 4 h.
 
-### S17 Two buses, one board
-- Change: publish a nuri intent as `rfq_open` (kind 24860) and ingest `rfq_bid` (24859) as a nuri
-  quote; `fetchQuotes` merges both sources.
-- Proof: a quote from our solver reaches the nuri page; a nuri intent reaches the solver.
-- Size: 1 day.
+### S19 Two buses, one board
+- Publish nuri intents as `rfq_open` (24860); ingest `rfq_bid` (24859) as **indicative**; selection
+  happens by directed close into the adapter tested in Phase 2/3.
+- Reviewer command: `npm test -- board` plus one relay round trip. Size: 1 day.
 
-### S18 SCHEMA v3 and the trust table
-- Change: `SCHEMA.md` v3, README method table with a trust column per method: who cosigns, who can
-  refund, what the deadline is.
-- Proof: docs only; `npm test` still green.
+### S20 SCHEMA v3 and the trust table
+- Method ids, legs, per-method trust column: who cosigns, who can refund, what the deadline is.
 - Size: 2 h.
 
-## What each phase costs and what it proves
+## Order
 
-| phase | steps | our time | proves |
-|---|---|---|---|
-| 0 | S1–S4 | half a day | both contracts are known, named, and guarded |
-| 1 | S5–S8 | one day | their solver runs here, quotes Base, and is discoverable |
-| 2 | S9–S12 | four days | our client completes both directions on regtest |
-| 3 | S13–S15 | one day + waits | the same on mainnet, dust only |
-| 4 | S16–S18 | two days | nuri agents use it without leaving the board |
+P0–P5 → S1 → S2 → S3 → S4 → S5 → S9a → S6 → S7 → S10 → S11a → S11b → S12a → S12b → (Gate 2) →
+S13 → S14 → S15 → S16 → (Gate 3) → S17 → S18 → S19 → S20.
 
-## Unverified, on purpose
+| phase | our time | proves |
+|---|---|---|
+| pre-gates | 2 days | ordering, identity, cadence, recovery, trust class |
+| 0–1 | 2 days | contract known, solver runs here, quotes privately |
+| 2 | 5 days | our client completes both directions and every failure path on regtest |
+| 3 | 1 day + waits | the same on mainnet, dust |
+| 4 | 2 days | public discovery, then the nuri board |
 
-- Boltz v6 `lock` arity (5 or 6 args) and the exact selector set: S10 confirms on chain.
-- Whether their config layer refuses every typo we rely on in S6: S6 confirms.
-- The enforced mainnet covenant delay floor (259584 s vs 605184 s): S11 proves it on regtest;
-  S13 is where mainnet can still surprise us. Marco's answer would remove the surprise.
-- Whether `@arkade-os/sdk@0.5.20` installs cleanly next to our `ethers` and `@scure` deps: S11.
+## Still unverified
+
+- Whether the solver's config can satisfy P3 on Base at all, or whether its 20+40 block cutoff must
+  be patched. S6 finds out.
+- The enforced mainnet covenant delay ladder. S13 reads it; Marco's answer would remove the risk.
+- `intent-solver`'s e2e on Base specifically (only regtest + anvil today).

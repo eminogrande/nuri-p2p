@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { Interface, Wallet } from "ethers";
 import {
   ERC20SWAP_ABI, swapKey, tipHeight, isLocked, lockTx, claimTx, refundTx,
-  preimageFromClaimTx, assertBlockHeight, claimDeadlineOk,
+  preimageFromClaimTx, assertBlockHeight, claimDeadlineOk, claimWindowOk,
 } from "../src/evm-htlc.mjs";
 
 // Same fixed vector as test/contracts/ERC20SwapKey.t.sol (asserted against the
@@ -49,6 +49,19 @@ test("a timestamp-shaped timelock is refused, not silently used", () => {
   assert.throws(() => assertBlockHeight(0), /positive block height/);
   assert.throws(() => assertBlockHeight(1.5), /positive block height/);
   assert.equal(assertBlockHeight(499999999), 499999999);
+});
+
+test("a claim needs real seconds left, not one block", () => {
+  // 0.2 s blocks: tip = timelock - 1 is 0.2 s of wall clock, one block from a refund.
+  assert.equal(claimWindowOk(100000, 99999, { secondsPerBlock: 0.2, minSeconds: 300 }), false);
+  // 1500 blocks away is 300 s at 0.2 s/block: exactly enough.
+  assert.equal(claimWindowOk(100000, 98500, { secondsPerBlock: 0.2, minSeconds: 300 }), true);
+  // The same height is fine on a 12 s chain.
+  assert.equal(claimWindowOk(100000, 99975, { secondsPerBlock: 12, minSeconds: 300 }), true);
+  // Guard removals: a zero or negative cadence must not read as "plenty of time".
+  assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: 0, minSeconds: 300 }), /secondsPerBlock must be positive/);
+  assert.throws(() => claimWindowOk(100000, 1, { secondsPerBlock: 0.2, minSeconds: -1 }), /minSeconds must not be negative/);
+  assert.throws(() => claimWindowOk(500000000, 1, { secondsPerBlock: 0.2, minSeconds: 300 }), /block height, not a timestamp/);
 });
 
 test("claim deadline is before the timelock, not at it", () => {

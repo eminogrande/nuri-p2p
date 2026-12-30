@@ -86,7 +86,7 @@ Fix: the derived-address comparison is the real safety net, plus ask for the enf
 Arkade assumes "~2 s on Base". Base is 0.2 s (measured, 6000 blocks in 1200 s). Their receive
 margin of 60 blocks is therefore 12 s of wall clock, not two minutes — the same bug that killed our
 first live swap. Their `orderMarginSeconds` minimum is 7200 s (2 h) and the claim window 30 min;
-ours is 4200 s and 20 min.
+ours is 4800 s (80 min).
 
 Fix: every deadline in nuri is computed from a measured cadence, never a constant, and the code
 refuses to quote when the measurement disagrees with the constant by more than 2x.

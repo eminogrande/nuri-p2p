@@ -89,7 +89,9 @@ export function takerDeadline({
   if (!makerSeconds || !takerSeconds) return null;
   if (!Number.isInteger(makerRefundAt) || !Number.isInteger(giveHeight) || !Number.isInteger(wantHeight)) return null;
   const makerIn = (makerRefundAt - giveHeight) * makerSeconds;
-  const budget = makerIn - MIN_GAP_SECONDS - 2 * BLOCK_SECONDS[CHAINS.bitcoin];
+  // The slack is two blocks of the MAKER's chain, not always Bitcoin: on a
+  // different giveChain that constant would be the wrong size.
+  const budget = makerIn - MIN_GAP_SECONDS - 2 * makerSeconds;
   if (budget <= 0) return null;
   return wantHeight + Math.floor(budget / takerSeconds);
 }

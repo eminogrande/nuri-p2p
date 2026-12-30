@@ -32,7 +32,7 @@ import {
 } from "../src/btc.mjs";
 import {
   swapKey, isLocked, lockTx, claimTx as evmClaimTx, refundTx as evmRefundTx,
-  claimDeadlineOk, preimageFromClaimTx,
+  claimWindowOk, preimageFromClaimTx,
 } from "../src/evm-htlc.mjs";
 import {
   connect, approve, sendWithFreshNonce, ERC20_ABI,
@@ -393,7 +393,7 @@ const writeProof = (extra, ok, what) => {
 if (refundMode) {
   // --- refund path: nobody claims; both wait out their deadlines ---------------
   say("\nREFUND VARIANT: nobody claims. This takes hours on mainnet.");
-  say(`waiting for Base block ${takerRefundAt} (~${Math.round((takerRefundAt - baseTip) * 2 / 60)} min) so the taker can refund USDC...`);
+  say(`waiting for Base block ${takerRefundAt} (~${Math.round((takerRefundAt - baseTip) * measuredBase / 60)} min) so the taker can refund USDC...`);
   await waitUntil(async () => {
     const n = await provider.getBlockNumber();
     return n >= takerRefundAt ? n : null;
@@ -408,7 +408,7 @@ if (refundMode) {
     const n = await btcTipHeight(BTC);
     return n >= makerRefundAt ? n : null;
   }, `Bitcoin block ${makerRefundAt}`, PATIENCE_MS, 60000);
-  const refundUtxos = (await utxos(BTC, lock.address)).filter((u) => u.confirmed);
+  const refundUtxos = (await utxos(BTC, lock.address)).filter((u) => isFundingUtxo(u));
   if (refundUtxos.length !== 1) fail(`expected the BTC lock still holding ${BTC_SATS} sats at refund time.`);
   const btcR = btcRefundTx({
     chain: BTC, script: lock.script, utxos: refundUtxos, to: makerBtcAddr,
@@ -444,8 +444,10 @@ if (refundMode) {
 say("\nwaiting until ERC20Swap records the lock...");
 await waitUntil(() => isLocked(provider, key, swapAddress), "the ERC20Swap lock", 5 * 60 * 1000, 3000);
 const tipBeforeClaim = await provider.getBlockNumber();
-if (!claimDeadlineOk(takerRefundAt, tipBeforeClaim)) {
-  fail(`Base is at ${tipBeforeClaim}, past the taker's refund deadline ${takerRefundAt}; the maker can no longer claim.`);
+// Not just tip < timelock: at 0.2 s blocks that is one block from a refund.
+const CLAIM_MIN_SECONDS = Number(process.env.CLAIM_MIN_SECONDS ?? 300);
+if (!claimWindowOk(takerRefundAt, tipBeforeClaim, { secondsPerBlock: measuredBase, minSeconds: CLAIM_MIN_SECONDS })) {
+  fail(`Base is at ${tipBeforeClaim} and the taker's refund opens at ${takerRefundAt}: under ${CLAIM_MIN_SECONDS}s left to claim and be mined. Refusing to reveal the secret.`);
 }
 const claimReq = await evmClaimTx({ swap: swapAddress, wallet: makerEvm, ...evmSwap, preimage: "0x" + secret.preimage });
 const evmClaim = await sendWithFreshNonce(makerEvm, claimReq);

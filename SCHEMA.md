@@ -43,7 +43,7 @@ that claims to be ready when it is not is worse than one that says so. Its timel
 already enforced, because getting that wrong loses money:
 
 ```
-(takerRefundAt - wantChainTip) × wantBlockSeconds + 4200s
+(takerRefundAt - wantChainTip) × wantBlockSeconds + 4800s
     ≤ (makerRefundAt - giveChainTip) × giveBlockSeconds
 ```
 
@@ -51,7 +51,7 @@ Deadlines are block heights on their own chains, so both sides are converted to 
 they are compared — a Bitcoin height and a Base height are not the same kind of number. The maker
 holds the secret, so the maker locks first and claims first; the taker is last and therefore needs
 the **earlier** deadline. Reversed, the maker could refund their own lock and still claim the
-taker's, collecting both sides. The 4200s gap covers two Bitcoin blocks plus an hour: enough to
+taker's, collecting both sides. The 4800s gap covers two Bitcoin blocks plus an hour: enough to
 notice the reveal, build a claim, and get it mined during a fee spike.
 
 A reader without current chain heights refuses the intent (`need_chain_heights`) rather than

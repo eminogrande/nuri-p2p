@@ -44,3 +44,23 @@ index.html         the whole product for a person, one file
 scripts/prove.mjs        one real swap, end to end, writes a proof
 scripts/prove-stale.mjs  the evil twin: proves a dead offer costs the taker nothing
 ```
+
+## Findings and decisions
+
+Every finding that is not fixed on the spot is written down with its proof and its reasoning, so a
+later session can see why something was decided. Format, one record per finding:
+
+```
+### <id> <short title>            severity: blocker | major | minor
+Claim     one sentence.
+Proof     file:line, upstream repo@sha:file:line, or command + output.
+Why       what breaks and who loses what, in one or two sentences.
+Decision  fixed in <commit> | parked in docs/parked.md | rejected because <reason>.
+Where     the commit, the step, or the parked entry.
+```
+
+- No proof, no finding.
+- Small findings go to `docs/parked.md` with a reason and a trigger. A round works on must-haves.
+- No new dependency, abstraction or scope without Emin's approval; propose instead.
+- Vendored upstream code is never modified.
+- Anything unverified is labelled unverified.
