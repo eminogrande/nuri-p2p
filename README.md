@@ -106,6 +106,7 @@ index.html             the whole product for a person, one file
 test/                  104 tests
 scripts/prove*.mjs     real swaps end to end, each writes a proof
 scripts/arkade-*.mjs   the Arkade client, receive attempt and wallets
+scripts/publish-solver-card.mjs  the version-1 card, kind 38859, local relay only
 solver/                example config for the pinned intent-solver
 contracts/             Boltz ERC20Swap / EtherSwap sources (foundry)
 proofs/                evidence with transaction and event ids

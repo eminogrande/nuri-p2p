@@ -95,6 +95,29 @@ to the solver pubkey, and accepts only a valid solver-signed reply addressed to 
 unset for a real swap. Leave `NOSTR_RELAY` unset for the unchanged HTTP path (`SOLVER_URL` selects
 the HTTP solver as before).
 
+### The version-1 solver card on a local relay (no funds)
+
+`scripts/publish-solver-card.mjs` builds the card with the pinned solver's own
+card code (unmodified, imported from the checkout's built output), signs it
+BIP340 with the **solver** wallet's Nostr key (`swaps/arkade.json`, role
+`solver`; the script asserts the derivation equals upstream
+`deriveNostrIdentity`), and publishes it as kind 38859 with `d` = `bitcoin`.
+It then reads the card back on a FRESH connection and validates the NIP-01
+signature, the card signature, version 1, and the market ids. The relay must be
+loopback; the script refuses any other URL before opening a socket.
+
+```sh
+# a local relay on 127.0.0.1:7777 (the strfry container above, or the test harness)
+node scripts/publish-solver-card.mjs        # writes proofs/card-<card sha256>.json
+```
+
+The card carries exactly one market, built from `base.config.json`:
+`arkade:bitcoin/slip44:0` ↔ `eip155:8453/erc20:0x833589fc…02913`. The quote
+(send) bounds are the proven direction; the base (receive) bounds are stated
+because that corridor is enabled in the config, not because the reverse swap
+works — it is still unproven (D1). A registry listing and a public-relay card
+remain undone: this proves the artifact and its local transport only.
+
 ## The solver config that ran
 
 `solver/base.example.json`, with the two secrets removed. Notes that mattered:
@@ -137,9 +160,11 @@ whether the latency is inherent. The forward direction is unaffected.
 
 ## What is not given yet
 
-1. **Public discovery.** The mainnet swaps used a local HTTP endpoint. No kind-38859 card with EVM
-   markets was published. A directed Nostr RFQ is now proven against a local relay, but public card
-   publication and discovery are still unproven.
+1. **Public discovery.** The mainnet swaps used a local HTTP endpoint. A version-1 kind-38859 card
+   carrying the Base USDC market is now published and read back on a LOCAL relay
+   (`proofs/card-*.json`), and a directed Nostr RFQ is proven against a local relay — but no card
+   has been published to a public relay, no solver-registry lists the key, and no independent
+   discovery client has resolved the market (N1-d is deferred).
 2. **The reverse direction** (`USDC → arkade:BTC`) is implemented in the client but not proven; see above.
 3. **The refund path** has not been exercised; the Arkade refund window is days.
 4. **The nuri board** does not speak this yet: no `settle: "arkade-rfq-1"` method.
