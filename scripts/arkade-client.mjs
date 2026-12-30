@@ -13,6 +13,7 @@ import { findLockups } from './packages/solver-app/dist/index.js'
 import { clientFundedLockupScript } from './packages/solver-arkade/dist/arkade/quoteLockup.js'
 import { evmSendRequest } from '@arkade-os/swap/advanced'
 import { openContext } from './nuri-arkade.mjs'  # from the same checkout
+import { verifyArkadeRfqQuote } from '../src/arkade-quote.mjs'
 
 const say = (...a) => console.log(...a)
 const fail = (m) => { console.error('FAILED:', m); process.exit(1) }
@@ -126,17 +127,11 @@ const res = await fetch(`${SOLVER_URL}/v1/swap`, { method: 'POST', headers: { 'c
 const quote = await res.json()
 if (quote.type === 'rfq_refusal') fail(`solver refused: ${quote.reason} ${JSON.stringify({ field: quote.field, actual: quote.actual, expected: quote.expected })}`)
 const p = quote.profile ?? {}
-const must = (c, m) => { if (!c) fail(`quote check failed: ${m}`) }
-must(quote.type === 'rfq_quote' && quote.rfq_id === rfqId, 'not our quote')
-must(quote.pair === `arkade:BTC->ethereum:${USDC}`, 'pair')
-must(Number(quote.from_amount) === AMOUNT, 'from_amount')
-must(/^\d+$/.test(quote.to_amount ?? '') && BigInt(quote.to_amount) > 0n, 'to_amount')
-must(p.payment_hash === paymentHash, 'payment_hash')
-must(Number(p.evm_chain_id) === 8453, 'chain id')
-must(('0x' + p.evm_contract_address.replace(/^0x/, '')).toLowerCase() === V6.toLowerCase(), 'contract is not our v6')
-must(Number.isInteger(p.evm_timeout_block) && p.evm_timeout_block > 0 && p.evm_timeout_block < 100_000_000, 'timeout is not a height')
-must(Number.isSafeInteger(quote.refund_locktime) && quote.refund_locktime > Math.floor(Date.now() / 1000), 'refund_locktime')
-must(Number.isSafeInteger(quote.valid_until) && quote.valid_until > Math.floor(Date.now() / 1000), 'valid_until')
+const verdict = verifyArkadeRfqQuote(quote, {
+  pair: `arkade:BTC->ethereum:${USDC}`, rfqId, amountSats: AMOUNT,
+  paymentHash, chainId: 8453, evmContract: V6,
+}, { now: Math.floor(Date.now() / 1000) })
+if (!verdict.ok) fail(`quote check failed: ${verdict.reason}`)
 say('quote accepted: to', quote.to_amount, 'units for', quote.from_amount, 'sats; timeout block', p.evm_timeout_block)
 
 const script = clientFundedLockupScript(
