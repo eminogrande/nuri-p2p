@@ -154,7 +154,6 @@ scripts/arkade-*.mjs   the Arkade client, receive attempt and wallets
 scripts/arkade-side.mjs        one CLI entry for either side of a swap
 scripts/arkade-roundtrip.mjs   the two agent round trip driver
 scripts/arkade-float-plan.mjs  the float arithmetic for the round trips
->>>>>>> 4d96fb4 (Round trips: float-balanced plan, driver, side entry and guide (no rounds run))
 scripts/publish-solver-card.mjs  the version-1 card, kind 38859, local relay only
 solver/                example config for the pinned intent-solver
 contracts/             Boltz v3 ERC20Swap / EtherSwap sources (Foundry)

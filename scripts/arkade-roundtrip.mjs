@@ -447,8 +447,7 @@ const main = async () => {
     summary.rounds.push(record)
     writeFileSync(`${REPO}/proofs/roundtrip-${round}-${clientName}.json`, JSON.stringify(record, null, 1))
     say(`round ${round} COMPLETED: ${record.sats} sats / ${record.usdcUnits} USDC units`)
-    writeFileSync(`${REPO}/proofs/roundtrip-summary.json`, JSON.stringify({ ...summary, finishedAt: null, note: 'run in progress' }, null, 1))
-  }
+    writeFileSync(`${REPO}/proofs/roundtrip-summary.json`, JSON.stringify({ ...summary, finishedAt: null, note: 'run in progress' }, null, 1))  }
 
   summary.finishedAt = new Date().toISOString()
   summary.balances.end = compact(await snapshot().catch((e) => ({ error: e.message })))
@@ -459,9 +458,13 @@ const main = async () => {
     asSolver: done.filter((r) => r.solver === n).length,
   }]))
   summary.proofs = summary.rounds.map((r) => `proofs/roundtrip-${r.round}-${r.client}.json`)
-  writeFileSync(`${REPO}/proofs/roundtrip-summary.json`, JSON.stringify(summary, null, 1))
+  // A dry run is not evidence: it goes to the live swaps dir, never to proofs/.
+  const summaryFile = process.env.DRY_RUN === '1'
+    ? `${LIVE}/swaps/roundtrip-dry-run.json`
+    : `${REPO}/proofs/roundtrip-summary.json`
+  writeFileSync(summaryFile, JSON.stringify(summary, null, 1))
   for (const r of summary.rounds) {
-    if (r.status !== 'completed') writeFileSync(`${REPO}/proofs/roundtrip-${r.round}-${r.client}.json`, JSON.stringify(r, null, 1))
+    if (r.status !== 'completed' && r.status !== 'dry-run') writeFileSync(`${REPO}/proofs/roundtrip-${r.round}-${r.client}.json`, JSON.stringify(r, null, 1))
   }
   say('SUMMARY', JSON.stringify({
     completedRounds: summary.completedRounds, perAgent: summary.perAgent,
