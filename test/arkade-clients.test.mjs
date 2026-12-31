@@ -25,9 +25,10 @@ function run(client, scenario, dir, ...args) {
   const result = spawnSync(process.execPath, ["--no-warnings", "--experimental-loader", "./test/helpers/arkade-loader.mjs",
     "scripts/arkade-" + client + ".mjs", ...args], { env, encoding: "utf8", timeout: 10000 });
   const log = result.stdout + result.stderr;
-  const success = ["complete", "mapping-latest", "phase", "interrupted", "send-lag", "override-config"].includes(scenario);
+  const success = ["complete", "mapping-latest", "phase", "interrupted", "send-lag", "override-config",
+    "nonce-zero", "nonce-mixed"].includes(scenario);
   assert.equal(result.status, success ? 0 : scenario === "mapping-zero" ? 4 : 1, log.slice(-1300));
-  assert.doesNotMatch(log, /provider-marker|signed-marker/);
+  assert.doesNotMatch(log, /provider-marker|signed-marker|unexpected nonce at signer/);
   return log;
 }
 
@@ -38,6 +39,34 @@ function notes(t) {
 }
 
 for (const client of ["client", "receive"]) {
+  test(client + " rejects failed or partial HTTP quotes even with matching terms", t => {
+    for (const scenario of ["quote-error", "quote-partial", "quote-range", "quote-accepted", "quote-short", "quote-rounded"]) {
+      const dir = notes(t);
+      const log = run(client, scenario, dir);
+      assert.match(log, /quote response|external error|integer/);
+      assert.doesNotMatch(log, /quote received|WALLET/);
+      assert.deepEqual(readdirSync(dir), []);
+    }
+  });
+
+  test(client + " needs readable false at latest before spending and a fresh true for disclosure", t => {
+    for (const [scenario, reason] of [["latest-offline", /external error/], ["latest-empty", /unreadable contract/],
+      ["latest-two", /invalid lock/], ["latest-true", /unexpected current lock/]]) {
+      const dir = notes(t);
+      const log = run(client, scenario, dir);
+      assert.match(log, reason);
+      assert.doesNotMatch(log, /WALLET/);
+      assert.deepEqual(readdirSync(dir), []);
+    }
+    const later = run(client, "latest-after-funding", notes(t));
+    assert.match(later, /unreadable contract/);
+    assert.doesNotMatch(later, /WALLET claim/);
+    if (client === "receive") {
+      const lost = run(client, "latest-after-approval", notes(t));
+      assert.deepEqual(lost.match(/WALLET .*/g), ["WALLET approve saved"]);
+    }
+  });
+
   test(client + " refuses before wallet calls on wrong or unreadable identity or absent floor", t => {
     const dir = notes(t);
     for (const [scenario, reason] of [["wrong", /wrong Base chain/], ["offline", /external error/],
@@ -71,6 +100,32 @@ for (const client of ["client", "receive"]) {
     }
   });
 }
+
+test("raw pending and latest nonces reject malformed replies before conversion and preserve zero", t => {
+  for (const client of ["client", "receive"]) {
+    const bad = run(client, "nonce-space", notes(t));
+    assert.doesNotMatch(bad, /WALLET/);
+    assert.match(bad, /invalid .*nonce|external error/);
+    const zero = run(client, "nonce-zero", notes(t));
+    assert.match(zero, /WALLET claim-/);
+  }
+  const padded = run("client", "nonce-padded", notes(t));
+  assert.match(padded, /pending nonce preflight[\s\S]*WALLET fund saved[\s\S]*invalid .*nonce/);
+  assert.doesNotMatch(padded, /WALLET claim/);
+  assert.doesNotMatch(run("receive", "nonce-padded", notes(t)), /WALLET/);
+  assert.match(run("receive", "nonce-mixed", notes(t)), /WALLET claim-arkade saved/);
+  assert.deepEqual(run("receive", "nonce-after-approval", notes(t)).match(/WALLET .*/g), ["WALLET approve saved"]);
+});
+
+test("rounded JSON tokens cannot stand in for the final outpoint or page fields", t => {
+  for (const field of ["preflight", "vout", "current", "total", "next"]) {
+    const log = run("receive", "rounded-" + field, notes(t));
+    assert.match(log, /integer|external error/);
+    if (field === "preflight") assert.doesNotMatch(log, /WALLET/);
+    else assert.match(log, /final payout read/);
+    assert.doesNotMatch(log, /WALLET claim/);
+  }
+});
 
 test("send and resume repeat archive checks and wait for progress despite a recent mapping fallback", t => {
   assert.match(run("client", "interrupted", notes(t)), /claim time 60\n/);
@@ -126,7 +181,7 @@ test("claim read outages stop funding and receive rechecks its indexer after app
     ["receive", "indexer-offline"], ["receive", "incomplete-preflight"], ["receive", "truncated-preflight"]]) {
     const dir = notes(t);
     const log = run(client, scenario, dir);
-    assert.match(log, /external error|invalid claim nonce|incomplete Arkade payout page/);
+    assert.match(log, /external error|invalid RPC nonce|incomplete Arkade payout page/);
     assert.doesNotMatch(log, /WALLET/);
     assert.deepEqual(readdirSync(dir), []);
   }

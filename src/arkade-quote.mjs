@@ -33,3 +33,14 @@ export function verifyArkadeRfqQuote(quote, expected, { now = Math.floor(Date.no
     return bad("malformed_quote");
   }
 }
+
+// The pinned RFQ and indexer protocols use JSON numbers for integer fields.
+// Node 22 supplies the original token even when parsing rounded it to an integer.
+export function parseArkadeJson(text) {
+  return JSON.parse(text, (_key, value, context) => {
+    if (typeof value === "number" &&
+        (!Number.isSafeInteger(value) || value < 0 || context?.source !== String(value)))
+      throw new Error("invalid Arkade integer token");
+    return value;
+  });
+}

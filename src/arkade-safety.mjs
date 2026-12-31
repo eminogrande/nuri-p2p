@@ -7,6 +7,7 @@ import {
   keccak256, sha256, toBeHex, toQuantity,
 } from "ethers";
 import { CHAIN_ID, TOKENS } from "./constants.mjs";
+import { parseArkadeJson } from "./arkade-quote.mjs";
 import { assertBlockHeight, swapKey, swapValues } from "./evm-htlc.mjs";
 
 const proof = JSON.parse(readFileSync(new URL("../proofs/erc20swap-v6-deploy.json", import.meta.url)));
@@ -31,6 +32,15 @@ const MAX_TIP_AGE_MS = 5_000;
 class Refusal extends Error {}
 export const refuse = (message) => { throw new Refusal(message); };
 export const safeMessage = (error) => error instanceof Refusal ? error.message : "swap failed, external error details withheld";
+
+export async function fetchQuote(solver, request) {
+  const response = await fetch(solver + "/v1/swap", {
+    method: "POST", redirect: "error", headers: { "content-type": "application/json" }, body: JSON.stringify(request),
+  });
+  // The pinned solver returns 201. Never authorize from a pending or partial response.
+  if (![200, 201].includes(response.status) || response.headers.has("content-range")) refuse("invalid quote response");
+  return parseArkadeJson(await response.text());
+}
 
 export function saveNote(file, note) {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
@@ -137,6 +147,13 @@ function quantity(value) {
   return typeof value === "string" && /^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/.test(value);
 }
 
+// ethers' normalized nonce getters coerce whitespace and padded words to numbers.
+export async function readNonce(provider, address, tag) {
+  const raw = await provider.send("eth_getTransactionCount", [address.toLowerCase(), tag]);
+  if (!quantity(raw) || !Number.isSafeInteger(Number(raw))) refuse("invalid RPC nonce");
+  return Number(raw);
+}
+
 // ethers' normalized Block drops Base's timestampMs. Check the full phase
 // against BaseTime at this exact height, even for a tip read as "latest".
 export async function baseBlock(provider, tag = "latest") {
@@ -222,6 +239,7 @@ export async function checkSwap(provider, note, direction, signer, { funding = t
   const tip = await baseBlock(provider);
   const fees = baseFees(tip);
   if (funding && await historicalLock(provider, key, tip, note)) refuse("unexpected historical lock");
+  if (funding && await locked(provider, key)) refuse("unexpected current lock");
   checkWindows(note, direction, tip, Date.now(), funding);
   return { key, data, tip, fees };
 }

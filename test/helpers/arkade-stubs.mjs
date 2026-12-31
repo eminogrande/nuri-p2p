@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { getBytes, JsonRpcProvider, keccak256, sha256, toBeHex, toQuantity } from "ethers";
+import { getBytes, getNumber, JsonRpcProvider, keccak256, sha256, toBeHex, toQuantity } from "ethers";
 import { V6, USDC, swap } from "../../src/arkade-safety.mjs";
 import { DEFAULT_RPCS } from "../../src/constants.mjs";
 
@@ -12,22 +12,28 @@ const phase = TEST_SCENARIO.endsWith("phase");
 const now = phase ? 1798660221 : Math.floor(Date.now() / 1000), height = phase ? 77349228 : 78000000;
 let approved = false, funded = process.argv.includes("--resume"), claimed = false, elapsed = 0, reads = 0;
 const receive = process.argv[1].endsWith("arkade-receive.mjs");
-const succeeds = ["complete", "mapping-latest", "phase", "interrupted", "send-lag", "override-config"].includes(TEST_SCENARIO);
+const succeeds = ["complete", "mapping-latest", "phase", "interrupted", "send-lag", "override-config",
+  "nonce-zero", "nonce-mixed"].includes(TEST_SCENARIO);
 Date.now = () => (now + elapsed) * 1000;
 globalThis.setTimeout = (cb, ms) => { elapsed += ms / 1000; cb(); };
 const externalError = () => { throw Error("https://dummy.invalid/provider-marker signed-marker"); };
 // The real sendWithFreshNonce and waitForReceipt use new ethers providers.
 // No network calls or real signers are available in this process.
-JsonRpcProvider.prototype.send = externalError;
 JsonRpcProvider.prototype.getTransactionReceipt = async hash => ({ hash, status: 1, blockNumber: height });
-JsonRpcProvider.prototype.getTransactionCount = async () => {
+JsonRpcProvider.prototype.send = async (method, [address, tag]) => {
+  if (method !== "eth_getTransactionCount" || address !== signer || tag !== "latest") externalError();
   const attempt = Math.ceil(++reads / DEFAULT_RPCS.length);
   if (reads % DEFAULT_RPCS.length === 0) {
     if (TEST_SCENARIO === "delay" || TEST_SCENARIO === "delay-approval" ||
         (TEST_SCENARIO === "retry" && attempt === 2)) elapsed += 100;
     console.log("nonce reads", reads, "at", elapsed);
   }
-  return attempt;
+  if (TEST_SCENARIO === "nonce-space") return "   ";
+  if (TEST_SCENARIO === "nonce-padded" || (approved && TEST_SCENARIO === "nonce-after-approval")) return toBeHex(0, 32);
+  if (TEST_SCENARIO === "nonce-zero") return toQuantity(attempt - 1);
+  if (TEST_SCENARIO === "nonce-mixed")
+    return ["0x0", "0x00ff", "   ", toQuantity(attempt)][(reads - 1) % DEFAULT_RPCS.length];
+  return toQuantity(attempt);
 };
 const savedNote = () => {
   const files = fs.readdirSync(TEST_NOTES);
@@ -66,6 +72,8 @@ function payoutPage(url) {
     const page = { current: 1, total: 0, next: 0 };
     if (TEST_SCENARIO === "incomplete-preflight") page.total = 2;
     if (TEST_SCENARIO === "truncated-preflight") page.total = 1;
+    if (TEST_SCENARIO === "rounded-preflight")
+      return new Response('{"page":{"current":1,"total":0,"next":1e-500},"vtxos":[]}');
     return Response.json({ page, vtxos: [] }, { status: TEST_SCENARIO === "partial-preflight" ? 206 : 200 });
   }
   const page = { current: 1, total: 1, next: 1 };
@@ -91,6 +99,12 @@ function payoutPage(url) {
     if (TEST_SCENARIO === "truncated-final") return new Response(JSON.stringify(body).slice(0, -1));
     if (TEST_SCENARIO === "empty-final") return Response.json({ page: { current: 1, total: 0, next: 0 }, vtxos: [] });
     if (TEST_SCENARIO === "missing-row-final") body.vtxos = [];
+    if (TEST_SCENARIO.startsWith("rounded-")) {
+      const field = TEST_SCENARIO.slice("rounded-".length);
+      const wire = JSON.stringify(body);
+      return new Response(field === "vout" ? wire.replace('"vout":7', '"vout":6.9999999999999999') :
+        wire.replace('"' + field + '":1', '"' + field + '":1.00000000000000001'));
+    }
   }
   return Response.json(body);
 }
@@ -117,7 +131,7 @@ globalThis.fetch = async (target, { body }) => {
     return payoutPage(target);
   const r = JSON.parse(body);
   if (phase) elapsed = 2;
-  return { json: () => ({
+  const quote = {
     type: "rfq_quote", v: 1, pair: r.amountSats ? "arkade:BTC->ethereum:" + USDC : "ethereum:" + USDC + "->arkade:BTC",
     rfq_id: r.rfqId, from_amount: r.amountSats ?? "160000", to_amount: r.amountSats ? "160000" : 350,
     solver_pubkey: key, valid_until: now + (TEST_SCENARIO === "short-quote" ? 197 :
@@ -128,29 +142,29 @@ globalThis.fetch = async (target, { body }) => {
       ...(r.amountSats ? { evm_refund_address: signer, evm_timeout_block: height + (TEST_SCENARIO === "delay" ? 9500 : 100000) } : { evm_claim_address: signer }),
       receiver_pk_script: script, solver_refund_pk_script: script, lockup_address: "covenant",
       min_confirmations: TEST_SCENARIO === "slow" ? 2501 : 151, min_age_seconds: TEST_SCENARIO === "slow" ? 500 : 30 },
-  }) };
+  };
+  if (TEST_SCENARIO === "quote-rounded") return new Response(JSON.stringify(quote)
+    .replace('"from_amount":500', '"from_amount":500.00000000000000001')
+    .replace('"to_amount":350', '"to_amount":349.9999999999999999'));
+  if (TEST_SCENARIO === "quote-range") return Response.json(quote, { headers: { "Content-Range": "bytes 0-90/110" } });
+  if (TEST_SCENARIO === "quote-short") return new Response(JSON.stringify(quote).slice(0, -1), { status: 201 });
+  const status = { "quote-error": 500, "quote-partial": 206, "quote-accepted": 202 }[TEST_SCENARIO];
+  return Response.json(quote, { status: status ?? (TEST_SCENARIO === "complete" ? 201 : 200) });
 };
 export const ethers = {
   formatUnits: () => "0",
   Wallet: class {
     constructor(_, provider) { this.address = signer; this.provider = provider; }
     getAddress() { return this.address; }
-    getNonce(tag) {
-      if (tag !== "pending" || TEST_SCENARIO === "nonce-offline") externalError();
-      if (!funded) {
-        console.log("pending nonce preflight");
-        return TEST_SCENARIO === "invalid-nonce" ? -1 : 3;
-      }
-      if (TEST_SCENARIO === "nonce-after-funding") {
-        console.log("fresh nonce unavailable");
+    // Keep ethers' coercion if a client regresses to the normalized getter.
+    getNonce(tag) { return getNumber(this.provider.send("eth_getTransactionCount", [signer, tag])); }
+    sendTransaction(tx) {
+      const zero = TEST_SCENARIO === "nonce-zero";
+      const expected = receive ? reads / DEFAULT_RPCS.length - Number(zero) : zero ? 0 : 7;
+      if (tx.chainId !== 8453 || tx.nonce !== expected) {
+        console.log("unexpected nonce at signer");
         externalError();
       }
-      if (TEST_SCENARIO === "delay") elapsed += 120;
-      console.log("claim nonce at", elapsed);
-      return 7;
-    }
-    sendTransaction(tx) {
-      if (tx.chainId !== 8453 || tx.nonce !== (receive ? reads / DEFAULT_RPCS.length : 7)) externalError();
       if (tx.maxFeePerGas !== 10_000_000n || tx.maxPriorityFeePerGas !== 500_000n || !tx.gasLimit) externalError();
       if (tx.to === USDC) {
         event("approve");
@@ -179,6 +193,22 @@ export const ethers = {
   JsonRpcProvider: class {
     getCode(to) { return to === V6 ? runtime : TEST_SCENARIO === "zero-token" ? "0x0000" : "0x01"; }
     send(method, params) {
+      if (method === "eth_getTransactionCount") {
+        if (params[0] !== signer || params[1] !== "pending" || TEST_SCENARIO === "nonce-offline") externalError();
+        if (TEST_SCENARIO === "nonce-space") return "   ";
+        if (TEST_SCENARIO === "nonce-zero") return "0x0";
+        if (!funded) {
+          console.log("pending nonce preflight");
+          return TEST_SCENARIO === "invalid-nonce" ? -1 : "0x3";
+        }
+        if (TEST_SCENARIO === "nonce-after-funding") {
+          console.log("fresh nonce unavailable");
+          externalError();
+        }
+        if (TEST_SCENARIO === "delay") elapsed += 120;
+        console.log("claim nonce at", elapsed);
+        return TEST_SCENARIO === "nonce-padded" ? toBeHex(0, 32) : "0x7";
+      }
       if (method === "eth_chainId") {
         console.log("identity read");
         if (TEST_SCENARIO === "offline") externalError();
@@ -212,6 +242,13 @@ export const ethers = {
       if (data === swap.encodeFunctionData("swaps", [control.evmSwapKey])) {
         const lost = TEST_SCENARIO === "zeros" || (funded && ["changed", "lost-control"].includes(TEST_SCENARIO));
         return toBeHex(!lost && tag === toQuantity(control.claimBlock - 1) ? 1 : 0, 32);
+      }
+      if (tag === "latest") {
+        if (TEST_SCENARIO === "latest-offline" || (approved && TEST_SCENARIO === "latest-after-approval")) externalError();
+        if (TEST_SCENARIO === "latest-empty") return "0x";
+        if (TEST_SCENARIO === "latest-two") return toBeHex(2, 32);
+        if (TEST_SCENARIO === "latest-true") return toBeHex(1, 32);
+        if (funded && TEST_SCENARIO === "latest-after-funding") return "0x";
       }
       if (TEST_SCENARIO === "interrupted" && elapsed === 25) return toBeHex(0, 32);
       const present = tag === "latest" || TEST_SCENARIO === "mapping-latest" ||

@@ -20,7 +20,7 @@ import { openContext } from './nuri-arkade.mjs'  // from the same checkout
 import { verifyArkadeRfqQuote } from '/root/nuri-p2p/src/arkade-quote.mjs'
 import {
   V6, USDC, POLLS, POLL_SECONDS, checkCovenantInputs, checkSwap, checkWindows, locked, observedSince, provenLock,
-  refuse as fail, safeMessage, saveNote, sats, units,
+  refuse as fail, fetchQuote, readNonce, safeMessage, saveNote, sats, units,
 } from '/root/nuri-p2p/src/arkade-safety.mjs'
 import { requestRfqQuote } from '/root/nuri-p2p/src/arkade-rfq-nostr.mjs'
 
@@ -30,11 +30,7 @@ const NOTE_DIR = '/root/nuri-p2p/swaps'
 const SOLVER_URL = process.env.SOLVER_URL ?? 'http://127.0.0.1:8899'
 const notePath = (note) => `${NOTE_DIR}/arkade-swap-${note.paymentHash.slice(0, 12)}.json`
 
-const claimNonce = async wallet => {
-  const nonce = await wallet.getNonce('pending')
-  if (!Number.isSafeInteger(nonce) || nonce < 0) fail('invalid claim nonce')
-  return nonce
-}
+const claimNonce = wallet => readNonce(wallet.provider, wallet.address, 'pending')
 
 // A fresh run and --resume have exactly the same disclosure gate. Never ask
 // the provider to estimate a claim (the calldata already reveals the secret).
@@ -149,8 +145,7 @@ async function main() {
     })
   } else {
     say('RFQ over HTTP')
-    const res = await fetch(`${SOLVER_URL}/v1/swap`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) })
-    quote = await res.json()
+    quote = await fetchQuote(SOLVER_URL, request)
   }
   if (quote.type === 'rfq_refusal') fail('solver refused the request')
   const p = quote.profile ?? {}

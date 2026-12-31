@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { MaxUint256, ZeroAddress, ZeroHash, keccak256, sha256, toBeHex, toQuantity } from "ethers";
+import { JsonRpcProvider, MaxUint256, ZeroAddress, ZeroHash, keccak256, sha256, toBeHex, toQuantity } from "ethers";
 import { swapKey, swapKeyV3, swapValues } from "../src/evm-htlc.mjs";
 import {
   V6, USDC, baseBlock, checkCovenantInputs, checkSwap, checkWindows, locked, lockTerms, observationPolicy,
-  observePayout, payoutFromPage, provenLock, safeMessage, saveNote, swap, units, verifyDeployment,
+  observePayout, payoutFromPage, provenLock, readNonce, safeMessage, saveNote, swap, units, verifyDeployment,
 } from "../src/arkade-safety.mjs";
 
 // Unit tests use an explicit minimum. The CLI suite uses synthetic solver configs.
@@ -77,6 +77,31 @@ function rpc(o = {}) {
     },
   };
 }
+
+test("nonce checks read raw RPC quantities before ethers can normalize them", async t => {
+  const provider = new JsonRpcProvider("https://dummy.invalid", 8453, { staticNetwork: true, cacheTimeout: -1 });
+  t.after(() => provider.destroy());
+  for (const tag of ["pending", "latest"]) {
+    let reply;
+    provider.send = async (method, params) => {
+      assert.equal(method, "eth_getTransactionCount");
+      assert.deepEqual(params, [vector.claim.toLowerCase(), tag]);
+      return reply;
+    };
+    for (const value of [0, 7, 255, Number.MAX_SAFE_INTEGER]) {
+      reply = toQuantity(value);
+      assert.equal(await readNonce(provider, vector.claim, tag), value);
+    }
+    for (reply of ["   ", word(0)]) {
+      assert.equal(await provider.getTransactionCount(vector.claim, tag), 0);
+      await assert.rejects(readNonce(provider, vector.claim, tag), /invalid RPC nonce/);
+    }
+    for (reply of ["", "0x", "0x00", "0x07", "0x7 ", " 0x7", "0x-1", "0xg", "7", 7, null, {}, ["0x7"],
+      "0x20000000000000", word(7)]) {
+      await assert.rejects(readNonce(provider, vector.claim, tag), /invalid RPC nonce/);
+    }
+  }
+});
 
 test("raw eth_call carries the historical tag through locked, including the public claim transition", async () => {
   const p = rpc();
@@ -161,9 +186,13 @@ test("a local floor is mandatory independently in each direction and historical 
     for (const minimum of [undefined, "0", "1.2", String(output + 1)])
       await assert.rejects(checkSwap(rpc(), n, direction, who, { funding: true, minimum }), /minimum|integer units/);
     const min = { funding: true, minimum: String(output) };
-    const healthy = rpc({ history: word(0) });
+    const healthy = rpc({ history: word(0), latest: word(0) });
     assert.equal((await checkSwap(healthy, n, direction, who, min)).key, key);
     assert.ok(healthy.calls.some(c => c.name === "version" && c.tag === toQuantity(tip.number - 150)));
+    assert.ok(healthy.calls.some(c => c.name === "swaps" && c.args[0] === key && c.tag === "latest"));
+    for (const latest of ["0x", word(1), word(2)]) {
+      await assert.rejects(checkSwap(rpc({ history: word(0), latest }), n, direction, who, min), /contract response|lock/);
+    }
     for (const bad of [{ pruned: true }, { before: word(0) }, { after: word(1) }, { noBlock: true },
       { probeVersion: word(0) }, { history: "0x" }, { history: word(1) }, { age: 0 }, { age: -3 },
       { age: 29 }, { probeClock: word(nowMs) }, { probeClock: word(0) }]) {
@@ -186,7 +215,7 @@ test("Base block phase must agree with the seconds header and a tagged BaseTime 
 
 test("Base fee must cover the network floor without overflowing the explicit cap", async t => {
   t.mock.method(Date, "now", () => nowMs);
-  const check = baseFeePerGas => checkSwap(rpc({ history: word(0), header: { baseFeePerGas } }),
+  const check = baseFeePerGas => checkSwap(rpc({ history: word(0), latest: word(0), header: { baseFeePerGas } }),
     note, "send", vector.claim, { minimum: "1" });
   assert.deepEqual((await check("0x4c4b40")).fees, { maxFeePerGas: 10_000_000n, maxPriorityFeePerGas: 500_000n });
   for (const bad of [null, undefined, "0x0", "0x1", "0x4c4b3f", "0xz", 5_000_000, toQuantity(MaxUint256)])

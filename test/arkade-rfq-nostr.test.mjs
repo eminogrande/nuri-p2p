@@ -40,7 +40,7 @@ const signedReply = (from, payload = quote) => finalizeEvent({
   kind: ARKADE_RFQ_KIND,
   created_at: 1_800_000_001,
   tags: [["p", client.pubkey]],
-  content: encrypt(JSON.stringify(payload), getConversationKey(from.secretKey, client.pubkey)),
+  content: encrypt(typeof payload === "string" ? payload : JSON.stringify(payload), getConversationKey(from.secretKey, client.pubkey)),
 }, from.secretKey);
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -73,6 +73,13 @@ test("the request is kind 24859, NIP-44 sealed to the solver, signed by the supp
   ws.receive(["EVENT", subscription[1], signedReply(solver)]);
   assert.deepEqual(await pending, quote);
   assert.ok(ws.closed);
+});
+
+test("a directed reply cannot round a fractional numeric token into a valid integer", () => {
+  const wire = JSON.stringify(quote).replace('"v":1', '"v":1.00000000000000001');
+  assert.equal(readRfqReply(["EVENT", "rfq-test", signedReply(solver, wire)], {
+    identity: client, solverPubkey: solver.pubkey, rfqId,
+  }), null);
 });
 
 test("a relay refusal is an error, not silence until the timeout", async () => {

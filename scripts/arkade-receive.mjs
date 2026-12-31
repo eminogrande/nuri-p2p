@@ -8,10 +8,11 @@ import { ArkAddress, RestEmulatorProvider } from '@arkade-os/sdk'
 import { CovenantSwapScript, claimSwapScript, scriptHashFromPaymentHash } from './packages/solver-app/dist/index.js'
 import { evmReceiveRequest, readEvmReceiveQuote } from '@arkade-os/swap/advanced'
 import { openContext } from './nuri-arkade.mjs'
+import { parseArkadeJson } from '/root/nuri-p2p/src/arkade-quote.mjs'
 
 import {
   V6, USDC, POLLS, POLL_SECONDS, baseBlock, checkCovenantInputs, checkSwap, checkWindows, locked, observePayout,
-  payoutFromPage, provenLock, refuse as fail, safeMessage, saveNote, units,
+  fetchQuote, payoutFromPage, provenLock, readNonce, refuse as fail, safeMessage, saveNote, units,
 } from '/root/nuri-p2p/src/arkade-safety.mjs'
 
 const say = (...a) => console.log(...a)
@@ -43,8 +44,7 @@ async function main() {
     rfqId, tokenAddress: USDC, paymentHash, evmAmount: UNITS,
     evmTimeoutBlock, evmRefundAddress: wallet.address, payoutAddress, payoutPubkey: hex.decode(payoutPubkey),
   })
-  const res = await fetch(`${SOLVER_URL}/v1/swap`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) })
-  const payload = await res.json()
+  const payload = await fetchQuote(SOLVER_URL, request)
   if (payload.type === 'rfq_refusal') fail('solver refused the request')
   // The pinned solver emits evm_contract_address without a 0x prefix; normalize before the strict reader.
   if (payload?.profile?.evm_contract_address && !payload.profile.evm_contract_address.startsWith('0x')) {
@@ -89,7 +89,7 @@ async function main() {
   const readPayout = async () => {
     const response = await fetch(query, { cache: 'no-store', redirect: 'error' })
     if (response.status !== 200 || response.headers.has('content-range')) fail('Arkade payout query unavailable')
-    return response.json()
+    return parseArkadeJson(await response.text())
   }
   const address = script.address(ctx.hrp, serverKey).encode()
   if (address !== p.lockup_address) fail('the solver address does not match our own derivation — refusing to lock')
@@ -127,11 +127,11 @@ async function main() {
   }
   if (approve) {
     const aReq = await usdc.approve.populateTransaction(V6, UNITS)
-    const a = await sendWithFreshNonce(checkedWallet, { ...aReq, gasLimit: 100000 })
+    const a = await sendWithFreshNonce(checkedWallet, { ...aReq, gasLimit: 100000 }, readNonce)
     if (a.receipt.status !== 1 || (await allowance()) < UNITS) fail('approval unconfirmed')
     say('approved', UNITS.toString(), 'units')
   }
-  const lockSent = await sendWithFreshNonce(checkedWallet, { to: V6, data, gasLimit: 250000 })
+  const lockSent = await sendWithFreshNonce(checkedWallet, { to: V6, data, gasLimit: 250000 }, readNonce)
   const lockTx = lockSent.tx
   const lr = lockSent.receipt
   if (lr.status !== 1 || !await locked(provider, key)) fail('lock unconfirmed')

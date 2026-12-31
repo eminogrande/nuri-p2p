@@ -68,8 +68,10 @@ Early refunds and wrong-secret claims are refused by the network. Proof: `proofs
   without independent Bitcoin or L1 confirmation depth. A preconfirmed payout can qualify.
   The client checks the exact covenant, unspent and unswept state, spend references, amount,
   outpoint and age again before claiming. Owner acceptance of this deviation is pending.
-- **Arkade funding checks** require a local output floor, the verified Base v6 deployment,
-  the exact swap key, lock history and usable refund windows. The minimum refund separation
+- **Arkade funding checks** require a complete quote, a local output floor, the verified
+  Base v6 deployment and an absent lock at both the recent probe and latest for the exact
+  swap key. The clients check raw RPC nonces and reject rounded quote or payout numbers.
+  Disclosure requires fresh positive lock evidence at both heights. The minimum refund separation
   is enforced exactly at funding and disclosure. An explicit `NURI_ORDER_MARGIN_SECONDS`
   always takes precedence. With a 7,200 s Base solver margin, **send guarantees at least
   7,192 s** under the stated clock bounds. Its default subtracts eight whole seconds to

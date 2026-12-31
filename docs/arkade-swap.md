@@ -62,6 +62,13 @@ runtime hash and version, nonempty and nonzero Base USDC code and six decimals, 
 USDC address comes from [the token constants](../src/constants.mjs#L13-L16).
 The ABI and source pin live in `src/abi/`. The vendored contracts and Forge tests cover v3.
 
+Both clients accept complete HTTP quotes with status 200 or [the pinned solver's 201](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-transport/src/http/server.ts#L108).
+They refuse redirects, pending or partial responses, content ranges, and invalid JSON.
+For HTTP quotes, directed Nostr replies and raw indexer pages, Node 22 checks the
+original numeric tokens. Only exact, nonnegative safe integers in decimal integer
+notation pass. A fractional value that rounds to an integer still fails. Token-unit
+amounts and the indexer's sats amount retain their separate decimal-string checks.
+
 **Adoption prerequisite. The private `swaps/recover.mjs` is unusable with this revision
 until migrated.** Replace its line 6 as shown below. Leave its one-argument call on
 line 16 unchanged. The shared `swapKey` throws without an explicit version. The tracked
@@ -77,8 +84,9 @@ and cleared at 77,311,469. This checks general archive service before funding an
 For the actual recent probe, the client separately checks v6, the swap key's mapping value,
 and [BaseTime](https://docs.base.org/upgrades/denim/200ms-blocks#basetime-predeploy)
 against the raw header at the exact tagged height. The tip and probe must have valid
-millisecond phases 200 ms per interval apart and establish the required age. Both clients
-refuse a missing or inconsistent phase. A zero for an unfunded key cannot distinguish
+millisecond phases 200 ms per interval apart and establish the required age. Before funding,
+the new key must read false at both the probe and `latest`. A missing or malformed response
+blocks spending. A zero for an unfunded key cannot distinguish
 absence from a selectively false response. The client still trusts the RPC and cannot
 guarantee future history availability.
 
@@ -107,11 +115,16 @@ guarantee future history availability.
   The Arkade refund plus the minimum must fit before or at the earliest Base refund
   (header `timestampMs` plus 200 ms per remaining block). This bound uses header time,
   so the default subtracts only `QUOTE_DRIFT_SECONDS` (1 s). A 7,199.2 s gap passes
-  the derived minimum and fails an explicit 7,200 s minimum before approval.
-- Before spending, the send client checks pending nonce availability and discards the
-  result. Receive requires a successful, empty covenant query before approval and lock.
-  Both clients fetch fresh evidence at claim time. Later outages can still block a claim.
-  Reserve 1,800 s to claim plus one observation period on send or two on receive. The
+  the derived minimum and fails an explicit 7,200 s minimum before approval. A lagging
+  solver height can shorten the quoted gap even when the client's own tip is fresh.
+- The clients check [raw nonce quantities](https://eips.ethereum.org/EIPS/eip-1474#quantity)
+  before conversion. Zero is `0x0`. Padding, whitespace, decimal strings, JSON numbers
+  and unsafe values fail. Send discards its pending preflight nonce and obtains a fresh
+  pending value before the final disclosure checks. Receive takes the maximum of valid
+  latest replies for each approval and lock attempt, including retries. No valid reply
+  means no signature. Receive also requires a successful, empty covenant query before
+  approval and lock. Later outages can still block a claim.
+- Reserve 1,800 s to claim plus one observation period on send or two on receive. The
   solver first observes the Base lock, then the client observes the Arkade payout.
   Each period takes the longer of depth at 0.25 s per block interval or minimum age,
   rounded up to seconds, plus 60 s for inclusion and polling. Add the one-second drift
@@ -140,7 +153,9 @@ guarantee future history availability.
   submission, must establish the same single asset-free output for the derived script
   and exact positive integer amount. The client checks the outpoint, creation and expiry
   times and rejects spent, swept or unrolled outputs and conflicting `spentBy`, `settledBy`
-  or `arkTxid` references. The claim uses that validated outpoint. These observations depend on the indexer.
+  or `arkTxid` references. The claim uses that validated outpoint. Observed progress uses
+  Base header time. A lagging initial header can mean less elapsed wall time between reads.
+  These observations depend on the indexer.
   They cannot independently establish spendability, Bitcoin settlement or L1 finality.
   The client still trusts the RPC, indexer and shared covenant builder. Clock bounds,
   liquidity, final payment attribution and exits are unverified.
@@ -155,7 +170,7 @@ simulated wallets and need no live solver, secrets or RPC.
 
 ```sh
 sha256sum -c src/abi/erc20swap-v6.sha256
-node --test test/arkade-{clients,safety}.test.mjs test/evm-htlc.test.mjs
+node --test test/arkade-{clients,safety,open-rfq,rfq-nostr,quote}.test.mjs test/evm-htlc.test.mjs
 ```
 
 The client scripts use the existing copied layout. They expect this revision and its installed
