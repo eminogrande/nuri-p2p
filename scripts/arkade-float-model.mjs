@@ -52,6 +52,14 @@ export const spend = (coins, amount, dust = DUST_SATS) => {
 
 const sum = (coins) => coins.reduce((x, y) => x + y.value, 0)
 
+// The wallet projection and the signer pin must refer to the same peer.
+// Only the original two-agent setup has an unambiguous default.
+export function roundPeer(names, { client, solver }) {
+  if (!names.includes(client)) return
+  if (solver === undefined && names.length === 2) return names.find(name => name !== client)
+  if (solver !== client && names.includes(solver)) return solver
+}
+
 // project walks the plan over a copy of the starting state and returns what
 // each round costs and what the balances look like when that round starts.
 //
@@ -76,7 +84,8 @@ export const project = ({ plan, start, gas, ups, sendSats, receiveUnits, dust = 
   for (const [i, step] of plan.entries()) {
     const round = i + 1
     const client = step.client
-    const solver = Object.keys(state).find((n) => n !== client)
+    const solver = roundPeer(Object.keys(state), step)
+    if (!solver) throw new Error('choose a distinct configured solver for this round')
     const C = state[client]
     const S = state[solver]
     const row = {

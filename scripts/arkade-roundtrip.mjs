@@ -38,12 +38,12 @@ import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, createWriteStream, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { ethers } from '/root/nuri-p2p/node_modules/ethers/lib.esm/index.js'
-import { project } from './arkade-float-model.mjs'
+import { ethers } from 'ethers'
+import { project, roundPeer } from './arkade-float-model.mjs'
 import { locked, swap, USDC, V6 } from '../src/arkade-safety.mjs'
 import { relayUrl } from '../src/arkade-open-rfq.mjs'
 
-// The two-agent evidence harness pins the expected peer after broadcasting.
+// The evidence harness pins the expected peer after broadcasting.
 // Standalone --open clients can choose freely among all eligible bids.
 const OPEN = process.argv.includes('--open')
 if (OPEN && !process.argv.includes('--fund') && process.env.DRY_RUN !== '1')
@@ -290,7 +290,7 @@ const refusalFrom = (tail) => {
 const main = async () => {
   const startedAt = new Date().toISOString()
   const summary = {
-    what: 'alternating Arkade <-> Base USDC round trips between two agents, alice and bob, each with its own solver daemon',
+    what: 'Arkade <-> Base USDC round trips with a separate requester and solver per step',
     startedAt, repo: REPO, liveRepo: LIVE,
     setup: {
       plan, roundsPlanned: ROUNDS, sendSats: SEND_SATS,
@@ -315,7 +315,7 @@ const main = async () => {
     const step = plan[round - 1]
     const dir = step?.dir
     const clientName = step?.client
-    const solverName = clientName ? agentNames.find((n) => n !== clientName) : undefined
+    const solverName = step && roundPeer(agentNames, step)
     const record = { round, direction: dir, client: clientName, solver: solverName, status: 'not-started' }
     say(`--- round ${round}: ${dir ?? 'no plan entry'} (${dir === 'send' ? 'BTC -> USDC' : 'USDC -> BTC'}), ${clientName ?? '?'} is the RFQ client, ${solverName ?? '?'} solves`)
 
@@ -335,11 +335,12 @@ const main = async () => {
       return false
     }
     if (!step) { await stopRound('the plan has no entry for this round'); break }
+    if (!solverName) { await stopRound('choose a distinct configured solver for this round'); break }
 
     // ---- preflight: nothing is signed or sent before this passes -------
     let openEnv
     if (OPEN) {
-      if (!['send', 'receive'].includes(dir) || !Object.hasOwn(AGENTS, clientName) || !solverName ||
+      if (!['send', 'receive'].includes(dir) ||
           wiring.contract.erc20swapV6 !== V6 || wiring.contract.usdc.toLowerCase() !== USDC) {
         await stopRound('invalid open plan or contract')
         break

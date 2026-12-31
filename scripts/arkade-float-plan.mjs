@@ -18,8 +18,8 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { ethers } from '/root/nuri-p2p/node_modules/ethers/lib.esm/index.js'
-import { spend, CYCLE } from './arkade-float-model.mjs'
+import { ethers } from 'ethers'
+import { spend, CYCLE, roundPeer } from './arkade-float-model.mjs'
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const WIRING_FILE = process.env.AGENTS_FILE ?? `${REPO}/scripts/arkade-agents.json`
@@ -142,7 +142,8 @@ const main = async () => {
       const round = i + 1
       let tries = 0
       const client = step.client
-      const solver = AGENTS.find((a) => a.name !== client).name
+      const solver = roundPeer(Object.keys(wiring.agents), step)
+      if (!solver) throw new Error('choose a distinct configured solver for this round')
       const C = state[ident(client)]
       const S = state[ident(solver)]
       const row = { round, dir: step.dir, client, solver }

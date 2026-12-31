@@ -1,0 +1,157 @@
+{
+  "what": "Carol used fresh wallets to settle one open mainnet dust request from Alice and one from Bob on the same host.",
+  "date": "2026-12-31",
+  "setup": {
+    "solverCommit": "59e87dc080f0d9209e68dc65925e2411ed829353",
+    "nuriCommit": "63361bbf302c8769a570fa6a3446ac354d0e1158",
+    "relay": "ws://127.0.0.1:7777",
+    "openKind": 24860,
+    "bidKind": 24859,
+    "selection": "Each open auction had one bidder. The harness pinned Carol to match settlement to the correct database.",
+    "exposureCapSats": 1000,
+    "receivePolicy": "NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1",
+    "publicCardRelay": "wss://nos.lol",
+    "cardProof": "card-35b22b7191d4a0749071a569a96f8c9dd8a69370bc6b15b8e3ce58f7345da1bb.json"
+  },
+  "carol": {
+    "base": "0x80b71283b91601B1d42132A0Fe3Ee009EaD81ABC",
+    "arkade": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameevvljvknhgerrcwmvk3vc7eedum676xrfjfl8c2v4g6az2el3stvpck4d9",
+    "discoveryPubkey": "a974d5a63cee37cfa701b70f395e99c3fcf15c4ca805a90ac50eccfe55f58d50"
+  },
+  "funding": {
+    "before": {
+      "availableSats": 0,
+      "usdcUnits": 0,
+      "wei": "0"
+    },
+    "arkade": {
+      "from": "alice",
+      "purpose": "Arkade payout inventory",
+      "sats": 700,
+      "tx": "7c13e5a47f3898dc72c0086b8f997663e5b5f2ed9f56add044f712b985aeb8b3"
+    },
+    "base": [
+      {
+        "from": "bob",
+        "purpose": "Base gas",
+        "tx": "0x4c8a97a214e8bb54e726c94d15bdf6a99faadd6ec3b228a5c190e28ddfb6cb4d",
+        "block": 77834213,
+        "feeWei": "126689492984",
+        "maxExecutionWei": "277200000000",
+        "wei": "60000000000000"
+      },
+      {
+        "from": "bob",
+        "purpose": "Base payout inventory",
+        "usdcUnits": 175000,
+        "tx": "0xcf0e6eb8db01192ab4d874c387dc2846082b585f92cc0b98dc919c383afc383f",
+        "block": 77834216,
+        "feeWei": "373643492984",
+        "maxExecutionWei": "831929448056"
+      }
+    ]
+  },
+  "rounds": [
+    {
+      "record": "roundtrip-open-1798757287371-1-alice.json",
+      "swap": "arkade-swap-49681cc5eec6.json",
+      "client": "alice",
+      "solver": "carol",
+      "inputSats": 330,
+      "outputUsdcUnits": 163694,
+      "base": [
+        {
+          "from": "carol",
+          "purpose": "approve",
+          "usdcUnits": 163694,
+          "tx": "0x01475f8721c02bf14d7f006559676a39cbfd5e5ead8ae325dd90f4d02de4f106",
+          "block": 77834626,
+          "feeWei": "334011846517",
+          "maxExecutionWei": "50000000000000"
+        },
+        {
+          "from": "carol",
+          "purpose": "lock",
+          "usdcUnits": 163694,
+          "tx": "0x82355987ec466816b0c67ec333ccbaa5109262c25100b0109f3d968c67de18e4",
+          "block": 77834628,
+          "feeWei": "474864591779",
+          "maxExecutionWei": "50000000000000"
+        },
+        {
+          "from": "alice",
+          "purpose": "claim",
+          "usdcUnits": 163694,
+          "tx": "0xecc0942dc8faf4dd4fca73426d63286fd169aa1c0b2790ef25c18671a9b4d728",
+          "block": 77834808,
+          "feeWei": "302407188482",
+          "maxExecutionWei": "2500000000000"
+        }
+      ]
+    },
+    {
+      "record": "roundtrip-open-1798757383697-2-bob.json",
+      "swap": "arkade-receive-5f1038c51340.json",
+      "client": "bob",
+      "solver": "carol",
+      "inputUsdcUnits": 166131,
+      "outputSats": 334,
+      "base": [
+        {
+          "from": "bob",
+          "purpose": "approve",
+          "usdcUnits": 166131,
+          "tx": "0xb47799cf359f5a9b6c088c58019bf3441fe0a41611fb6ed43043ed1609c48fc9",
+          "block": 77835095,
+          "feeWei": "305771880349",
+          "maxExecutionWei": "1000652400000"
+        },
+        {
+          "from": "bob",
+          "purpose": "lock",
+          "usdcUnits": 166131,
+          "tx": "0x8ef62ac98b2e5348738821d4049ac2b98ffa62df85bd80fb727c790a946c55a3",
+          "block": 77835099,
+          "feeWei": "431770212889",
+          "maxExecutionWei": "2500000000000"
+        },
+        {
+          "from": "carol",
+          "purpose": "claim",
+          "usdcUnits": 166131,
+          "tx": "0xc2d58e41bd188fffbac8d3ab44396aa2f79d8619a0bdda546c38b7a633d5c3af",
+          "block": 77835447,
+          "feeWei": "330869117163",
+          "maxExecutionWei": "50000000000000"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "baseChainId": 8453,
+    "tipAtRecheck": 77835701,
+    "allBaseReceiptsStatusOne": true,
+    "approvalAmountsAndTransferLogsMatch": true,
+    "bothV6LockAndClaimEventsMatchPaymentHashes": true,
+    "bothV6LocksCleared": true,
+    "bothSolverRowsClaimed": true,
+    "refunds": 0,
+    "feeWei": "gasUsed times effectiveGasPrice plus l1Fee. Carol's total equals her Base balance decrease after funding."
+  },
+  "carolBudget": {
+    "actualLockUsdcUnits": 163694,
+    "preflightWithTwoPercentMarginUsdcUnits": 166968,
+    "payoutSats": 334,
+    "singleCoinWithMinimumChangeSats": 664,
+    "totalFeesWei": "1139745555459",
+    "finalClaimL1FeeWei": "1099816491",
+    "estimatedStartingWei": "50809976254787",
+    "method": "Prior approval and lock fees plus the final transaction's gas limit times maxFeePerGas plus its observed L1 fee. The funded balance was 60000000000000 wei. Lower balances were not tested."
+  },
+  "carolAfter": {
+    "availableSats": 696,
+    "usdcUnits": 177437,
+    "wei": "58860254444541"
+  },
+  "limits": "One private host and test relay. Public read-back covers only the card. The Arkade leg relies on hosted spendability and age checks without independent Bitcoin L1 depth."
+}
