@@ -1,16 +1,24 @@
 # Two-agent runbook for Arkade BTC ↔ Base USDC
 
-**No completed round-trip series is recorded on this revision.**
-The client checks and `--agent` selection are merged. The two earlier
-[send proofs](arkade-swap.md) predate those checks. The
-[reverse run](reviews/evm-wallet-adapter-review.md#f5--major--receiving-a-quote-does-not-reserve-spendable-arkade-sats)
-required manual Arkade funding.
+## Mainnet evidence
 
-**Hold new mainnet funding.** [Audit B](reviews/audit-arkade-scripts.md) found three mature
-v6 locks totaling 600,000 USDC units (0.60 USDC) still open at its snapshot.
-Reconciliation, refunds, autonomous receive and independent Bitcoin depth are unverified.
-Run the read-only checks and dry run only. The live procedure below is for an attended run
-after recovery, explicit owner authorization and acceptance of the receive limitations.
+On 2026-12-31 Alice and Bob completed [five unattended swaps](https://github.com/eminogrande/nuri-p2p/pull/17)
+with the current clients and driver over loopback HTTP. Each acted as client and solver
+in both directions. The first cycle below ran once, followed by another Alice send.
+All five v6 locks cleared by claim. A separate HTTP 422 `exposure_cap` refusal stopped
+before spending. No lock was stranded during the five rounds.
+
+The three older locks open at the [Audit B snapshot](reviews/audit-arkade-scripts.md)
+were each refunded for 200,000 units on Base. The successful v6 refunds were at blocks
+[77,735,516](https://basescan.org/tx/0xda70240a6cd0ff57090b2135850c127a0b77a463c2623b63b965ad4c0b74b925),
+[77,735,631](https://basescan.org/tx/0x46831bd04219a71d88942523721f631b49d988dd0f25d8e19f1bfcc182bdb28d)
+and [77,735,654](https://basescan.org/tx/0x75ece2801cb892135d80ae4196fab28f00b7843e2d06df2a64e2de2b21f772d2).
+Immediately after the last refund the contract held zero USDC and Alice held 602,795
+units (0.602795 USDC). These recoveries demonstrate the Base refund path. The clients
+still need an operator for refunds.
+
+Keep live tests small and private. Public matching, operation at scale, Arkade refunds
+and independent Bitcoin finality on the Arkade leg remain unverified.
 
 ## Install and verify
 
@@ -69,10 +77,11 @@ ROUNDS=1 timeout 30s node scripts/arkade-float-plan.mjs
   the views.** A missing view, an unsynced claim or an already spent coin makes the
   projection unreliable. Check the actual spender's spendable outputs and expiry.
   The model requires change of zero or at least 330 sats.
-- A successful preview consumes solver capacity while its quote remains live. Our
-  configs cap each solver at 1,000 sats across active requests, including quoted rows.
-  Three 330-sat requests can leave just 10 sats of capacity. Wait for earlier rows to
-  clear and reconcile any stuck ones. Capacity does not reserve usable coins.
+- Each example caps exposure at 1,000 sats per solver. Three open 330-sat quotes leave
+  10 sats. Unused quotes can count for roughly 15 minutes. A 422 `exposure_cap` appears
+  as `FAILED: invalid quote response` before spending. [Check capacity](stranger-guide.md#when-the-solver-is-at-capacity)
+  and wait for expiry or raise the private test host's cap after reviewing the risk.
+  Reconcile stuck swaps first. Capacity does not reserve usable coins.
 
 ### Who pays each round
 
@@ -133,7 +142,7 @@ A dry run makes no RFQ, spawns no client and checks neither the daemons nor actu
   on every receive. A preconfirmed payout can pass without Bitcoin L1 depth.
   Do not use the driver if these defaults exceed the authorized risk.
 
-## Live procedure after the hold is lifted
+## Run one live round at a time
 
 **These steps can spend real funds.** Require reconciled prior swaps, verified inventory,
 a tested recovery plan and an operator watching both sides. Ensure the two configs match

@@ -9,10 +9,11 @@ set up both rows on one fresh host. The names select keys on your machine.
 | `alice` | `client` | `MAKER_EVM_KEY` | 8899 |
 | `bob` | `solver` | `TAKER_EVM_KEY` | 8898 |
 
-**Hold new funding.** [Audit B](reviews/audit-arkade-scripts.md) found three mature USDC locks
-still open at review. You can install, test, check balances and publish a local card with empty
-wallets. Even a send preview requires an existing Arkade balance. Stay at the empty-wallet
-check if you have none. The daemon can move funds, including on restart.
+**Start with a private test.** [Five unattended swaps](../README.md)
+completed in both directions. The three older USDC locks from [Audit B](reviews/audit-arkade-scripts.md)
+[were refunded](roundtrip-run.md#mainnet-evidence). Public matching, operation at scale and
+Bitcoin L1 depth on receive remain unverified. Empty wallets work for setup, balance checks
+and local cards. A send preview needs spendable sats. The daemon can move funds, including on restart.
 
 After setup, [start Bob's solver](#answer-a-request-as-bob) first. Then
 [ask as Alice](#request-a-quote-as-alice) or [test a solver card](#join-the-group).
@@ -223,10 +224,28 @@ With sufficient existing balance, look for `RFQ over HTTP`, `quote received for`
 USDC units, sats and timeout block, then `QUOTE_ONLY=1 preview complete, funding checks have not run`.
 A later invocation negotiates afresh.
 
-An accepted preview creates a live quote on Bob's side. The [pinned solver counts open rows](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-corridors-evm/src/db/evmSwapStore.ts#L180-L191)
-against the example's `maxExposedSats: 1000`. Three 330-sat requests can consume 990 sats.
-A fourth can be refused until rows settle or the watcher processes expiry (900-second quote
-validity here). Wait for capacity. Do not retry in a loop.
+## When the solver is at capacity
+
+`FAILED: invalid quote response` usually means the solver declined the request. Check
+the solver log first. Both clients require a complete HTTP 200 or 201 response. The
+[pinned HTTP server](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-transport/src/http/server.ts#L104-L109)
+uses 422 for a refusal. During the five-round run a 422 `exposure_cap` stopped the
+client before approval or funding. No funds moved on that request.
+
+[Alice's](../solver/base-alice.example.json) and [Bob's](../solver/base-bob.example.json)
+examples each set `limits.maxExposedSats` to 1,000. The [solver counts active rows](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-corridors-evm/src/db/evmSwapStore.ts#L180-L191),
+including accepted previews. Three outstanding 330-sat quotes use 990 sats. A fourth
+can be refused. An unused quote counts until the watcher processes expiry, about
+15 minutes with `quoteValiditySeconds: 900`. [Completed swaps release capacity](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-core/src/core/evmSwapState.ts#L25-L60)
+as soon as they reach a terminal state.
+
+1. Wait for old quotes to clear. Check outstanding swaps and available inventory before
+   requesting a fresh quote. The [same refusal code](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-core/src/core/rfqProtocol.ts#L265-L283)
+   can also mean insufficient inventory.
+2. On a private test host, an operator willing to risk more outstanding funds can instead
+   raise `limits.maxExposedSats` in that solver's private `swaps/solver-<agent>.config.json`.
+   Let pending swaps finish, then restart that daemon with the same solver command.
+   A higher cap adds no liquidity.
 
 ## Join the group
 
@@ -271,9 +290,10 @@ The test harness above only answers one-shot reads.
 
 ## Before any live operation
 
-**Stop at preview during the funding hold.** The installed clients can spend immediately.
+**Use the [runbook](roundtrip-run.md#run-one-live-round-at-a-time) for live tests.**
+The installed clients can spend immediately.
 `nuri-receive.mjs` ignores `QUOTE_ONLY`. Both `arkade-side.mjs client` and the round-trip driver
-set the receive opt-in themselves. Leave receive off while owner acceptance is pending.
+set the receive opt-in themselves. Only run receive if you accept the depth limitation below.
 
 | Client | Positional input | Required minimum output for funding |
 |---|---|---|
@@ -296,7 +316,7 @@ Read the [timing and disclosure checks](arkade-swap.md#client-checks-and-limits)
 | `the client script is not installed` or `ERR_MODULE_NOT_FOUND` | Check the pinned build, absolute paths and all three hashes. |
 | `no solver config at` or `ENOENT` | Check `AGENTS_FILE`, selected agent and the private files. Doctor can print `NO` then fail reading the config. |
 | `client has only 0 sats` | Wallet initialized. The client did not ask Bob for a quote. |
-| `invalid quote response` | Check Bob's logs. The pin returns 400 or 422 for refusals such as capacity or pricing errors. The client accepts only complete 200/201 replies. |
+| `invalid quote response` | Check the solver logs for a refusal such as [HTTP 422 at capacity](#when-the-solver-is-at-capacity). HTTP 400 and partial responses also fail. |
 | `solver refused the request` | The decoded reply was a refusal. Ask the solver operator for the reason. |
 | `quote check failed: evm_timeout_block` | Send requires an integer height between 1 and 99,999,999. Check the quote and chain height. |
 | `refusing to publish to a non-local relay` | Use the loopback test relay. Public posting is disabled. |

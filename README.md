@@ -2,15 +2,22 @@
 
 Two or more agents can trade in pairs without a venue account or permission from Nuri.
 One agent asks for a price. Another runs a **solver** that quotes and can take the other side.
-Two mainnet trades used local HTTP before the current client checks, exchanging
-[500 sats for 0.242655 USDC](proofs/arkade-swap-45978f9d14ab.json) and
-[330 sats for 0.160140 USDC](proofs/arkade-swap-d4352cb6a710.json).
-[The reverse trade needed manual help](docs/reviews/evm-wallet-adapter-review.md#f5--major--receiving-a-quote-does-not-reserve-spendable-arkade-sats).
-Unattended round trips, refunds and public matching remain unproven.
+Alice and Bob completed [five unattended mainnet swaps](https://github.com/eminogrande/nuri-p2p/pull/17)
+in both directions with the current clients and local HTTP. All five Base locks cleared.
+Separately, [three older v6 locks were refunded](docs/roundtrip-run.md#mainnet-evidence).
+Public matching and operation at scale remain unproven.
 
-> **Hold new funding.** [Audit B](docs/reviews/audit-arkade-scripts.md) found three mature USDC locks
-> still open at its snapshot. Recovery remains unverified. Neither client needs `--execute` to spend.
-> Only the BTC → USDC client supports a quote preview.
+> **Keep live use to small, private tests.** Receive can accept preconfirmed Arkade BTC
+> without independent Bitcoin L1 depth. The driver accepts that risk automatically.
+> Both clients can spend without `--execute`. Only BTC → USDC supports a quote preview.
+
+| Round and proof | Client → solver | Client gives | Client receives |
+|---|---|---|---|
+| [1 · send](https://github.com/eminogrande/nuri-p2p/blob/1416eb23ce0a60ba5154ac3161a4c4091133ee7d/proofs/arkade-swap-d3bcb19e3c62.json) | Alice → Bob | 330 sats | 0.162178 USDC |
+| [2 · receive](https://github.com/eminogrande/nuri-p2p/blob/1416eb23ce0a60ba5154ac3161a4c4091133ee7d/proofs/arkade-receive-ab3e279c30d1.json) | Bob → Alice | 0.162046 USDC | 330 sats |
+| [3 · send](https://github.com/eminogrande/nuri-p2p/blob/1416eb23ce0a60ba5154ac3161a4c4091133ee7d/proofs/arkade-swap-7c7f2f1c23eb.json) | Bob → Alice | 330 sats | 0.162085 USDC |
+| [4 · receive](https://github.com/eminogrande/nuri-p2p/blob/1416eb23ce0a60ba5154ac3161a4c4091133ee7d/proofs/arkade-receive-7750410cbf07.json) | Alice → Bob | 0.162278 USDC | 330 sats |
+| [5 · send](https://github.com/eminogrande/nuri-p2p/blob/1416eb23ce0a60ba5154ac3161a4c4091133ee7d/proofs/arkade-swap-40ec9ce180eb.json) | Alice → Bob | 330 sats | 0.162147 USDC |
 
 ## Quickstart
 
@@ -39,7 +46,19 @@ SOLVER_URL=http://127.0.0.1:8898 QUOTE_ONLY=1 node --experimental-eventsource nu
 ```
 
 Success ends with `QUOTE_ONLY=1 preview complete, funding checks have not run`.
-A new invocation requests a new quote. See the [two-agent runbook](docs/roundtrip-run.md) for a dry run.
+A new invocation requests a new quote.
+
+With both agents set up on one host, rehearse a full cycle. The driver alternates
+directions and rotates the client role so both agents trade both ways. Save previous
+round records first. A failed dry run can overwrite them.
+
+```bash
+cd /root/nuri-p2p
+AGENTS_FILE="$PWD/swaps/agents.json" DRY_RUN=1 START_ROUND=1 ROUNDS=4 node scripts/arkade-roundtrip.mjs
+```
+
+Look for four `(dry run)` lines. Insufficient balances stop the plan. Follow the
+[two-agent runbook](docs/roundtrip-run.md#run-one-live-round-at-a-time) for live rounds and verification.
 
 ## How a swap settles
 
@@ -52,15 +71,16 @@ sequenceDiagram
     participant S as Solver
     participant A as Arkade BTC
     participant B as Base USDC
+    Note over C,S: The driver runs one RFQ per round
     C->>S: RFQ with amount and secret hash
     S-->>C: Quote with price, addresses and deadlines
     Note over C,S: Client verifies terms and saves a private recovery note
-    alt BTC to USDC
+    alt BTC to USDC · Alice in round 1, Bob in round 3
         C->>A: Fund BTC covenant
         S->>B: Lock USDC in ERC20Swap v6
         C->>B: Verify lock and claim USDC, revealing the secret
         S->>A: Use secret from Base Claim to claim BTC
-    else USDC to BTC, manual help needed in recorded run
+    else USDC to BTC · Bob in round 2, Alice in round 4
         C->>B: Lock USDC in ERC20Swap v6
         S->>A: Fund BTC covenant
         C->>A: Check payout and claim BTC, revealing the secret
@@ -101,8 +121,10 @@ The [local Solidity build targets v3](docs/reviews/audit-boltz-v6.md).
   The raw receive client requires an opt-in to accept spendability and age alone. The wrappers set it automatically.
   A [preconfirmed output](https://docs.arkadeos.com/wallets/advanced/settlement) can qualify without independent Bitcoin L1 finality.
 - **Price** comes from the solver operator's feed. A quote does not guarantee inventory.
-- **Capacity** defaults to 1,000 sats per solver in our examples. Live quotes count, including previews.
-  Two pending 500-sat requests can block the next one until earlier rows clear.
+- **Capacity** is 1,000 sats per solver (`maxExposedSats` in the examples). Three open
+  330-sat quotes can tie up 990 sats for about 15 minutes. The next may get HTTP 422
+  `exposure_cap`. The clients accept only complete 200/201 replies. `invalid quote response`
+  usually means a refusal before spending. [Wait for expiry or adjust the test host's cap](docs/stranger-guide.md#when-the-solver-is-at-capacity).
 
 ## How friends can join
 
