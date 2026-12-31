@@ -1,0 +1,154 @@
+{
+ "round": 1,
+ "direction": "send",
+ "client": "alice",
+ "solver": "bob",
+ "status": "failed",
+ "preflight": {
+  "priceUnitsPerSat": 490.8993,
+  "sendSats": 330,
+  "expectedUsdcUnits": 161996,
+  "receiveUnits": "164427",
+  "expectedCovenantSats": 334,
+  "usdcMarginBps": 200,
+  "receivePadBps": 150,
+  "baseFeePerGas": 5000000,
+  "lockGasEstEth": 0.000001954275,
+  "claimGasEstEth": 8.2152e-7
+ },
+ "balancesBefore": {
+  "alice": {
+   "evmEth": "0.002245534572204656",
+   "evmUsdcUnits": "926734",
+   "arkadeClientViewSats": 2026,
+   "arkadeSolverViewSats": 2026
+  },
+  "bob": {
+   "evmEth": "0.000602228498843132",
+   "evmUsdcUnits": "488055",
+   "arkadeClientViewSats": 995,
+   "arkadeSolverViewSats": 995
+  }
+ },
+ "projectedBalances": {
+  "client": {
+   "clientView": 1696,
+   "solverView": 2026,
+   "usdc": 1088730,
+   "eth": 0.002244713052204656
+  },
+  "solver": {
+   "clientView": 995,
+   "solverView": 1325,
+   "usdc": 326059,
+   "eth": 0.000600274223843132
+  }
+ },
+ "projectedShortfall": [],
+ "clientEnv": {
+  "NURI_MIN_USDC_UNITS": "160376",
+  "SOLVER_NOSTR_PUBKEY": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+  "NOSTR_RELAY": "ws://127.0.0.1:7777",
+  "SOLVER_CONFIG": "/root/nuri-p2p/swaps/solver-alice.config.json"
+ },
+ "clientLog": "<live repo>/swaps/roundtrip-logs/roundtrip-open-1798741299264-1-alice.log",
+ "clientExitCode": 1,
+ "refusal": "FAILED: swap failed, external error details withheld",
+ "lockLive": null,
+ "failure": {
+  "reason": "the client script exited 1: FAILED: swap failed, external error details withheld",
+  "log": "<live repo>/swaps/roundtrip-logs/roundtrip-open-1798741299264-1-alice.log"
+ },
+ "openRfq": {
+  "relay": "ws://127.0.0.1:7777",
+  "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  "bidsUntil": 1798741309,
+  "verifiedAt": 1798741309,
+  "client": {
+   "pubkey": "1658313443375addcff713785d23a17147495e7c948711cb2ceb10b5b6d1fb7d"
+  },
+  "open": {
+   "id": "07b1870720b7a3d62e6869c5ae175383f8ff8519ed2abcace2b2aac61189e122",
+   "created_at": 1798741304,
+   "tags": [
+    [
+     "t",
+     "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+    ]
+   ],
+   "payload": {
+    "v": 1,
+    "type": "rfq_open",
+    "open_id": "202769e86d94698d82771508e4ee810f4fa027a7c7f9e90ac29bc6bf4f19abd8",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amount_side": "from",
+    "amount": "330",
+    "bids_until": 1798741309
+   },
+   "checks": {
+    "signed": true,
+    "kind": true,
+    "fresh_key_is_author": true,
+    "no_recipient": true,
+    "topic_is_pair": true,
+    "content_is_rfq_open": true,
+    "no_secret_fields": true
+   }
+  },
+  "bids": [
+   {
+    "id": "68f24370326ee9268b58f34030f3246eb86a06581a17b412c8d21694dfac25b5",
+    "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+    "openId": "202769e86d94698d82771508e4ee810f4fa027a7c7f9e90ac29bc6bf4f19abd8",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amountSide": "from",
+    "fromAmount": "330",
+    "toAmount": "161996",
+    "validUntil": 1798741339,
+    "best": true,
+    "cardVerified": true,
+    "checks": {
+     "signature": "ok",
+     "kind_24859": "ok",
+     "author_is_bid_solver": "ok",
+     "p_tag_is_client_author": "ok",
+     "e_tag_is_open_event": "ok",
+     "payload_matches_parse": "ok",
+     "valid_until": "ok",
+     "card": "ok",
+     "not_self": "ok",
+     "requested_solver": "ok",
+     "minimum": "ok"
+    }
+   },
+   {
+    "id": "938b46a975fe91102f3073bee08ae9a35e99d678c2841f472b626501e93b8029",
+    "solverPubkey": "f16cb845e1bd40a7fcc2be0d8488479fdb1e8c7a6759723d3137b120e371a319",
+    "openId": "202769e86d94698d82771508e4ee810f4fa027a7c7f9e90ac29bc6bf4f19abd8",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amountSide": "from",
+    "fromAmount": "330",
+    "toAmount": "161996",
+    "validUntil": 1798741339,
+    "best": false,
+    "cardVerified": true,
+    "checks": {
+     "signature": "ok",
+     "kind_24859": "ok",
+     "author_is_bid_solver": "ok",
+     "p_tag_is_client_author": "ok",
+     "e_tag_is_open_event": "ok",
+     "payload_matches_parse": "ok",
+     "valid_until": "ok",
+     "card": "ok",
+     "not_self": "refused",
+     "requested_solver": "refused",
+     "minimum": "ok"
+    }
+   }
+  ],
+  "rankedBest": "68f24370326ee9268b58f34030f3246eb86a06581a17b412c8d21694dfac25b5",
+  "ok": true
+ },
+ "reconciliation": "Bob quoted 161982 units for 330 sats in the solver database, below the selected 161996-unit bid. No recovery note or client funding transaction. The solver row moved from quoted to refused with no Base transaction. The installed client and isolated driver loaded different copies of the error class, so the log redacted the reason."
+}

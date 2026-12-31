@@ -113,6 +113,21 @@ age, without independent Bitcoin L1 depth.
 
 ## Two-agent evidence
 
+The [2026-12-31 run record](../proofs/roundtrip-open-summary.json) includes the
+unfunded checks with each agent requesting both directions, the refusals and
+the two swaps that settled. Alice selected Bob for both funded steps.
+
+| Direction | Alice paid | Alice received | Evidence |
+|---|---|---|---|
+| Send | 330 sats | 0.162049 USDC | [Round](../proofs/roundtrip-open-1798741339461-1-alice.json) · [Swap](../proofs/arkade-swap-97c2f33a1e82.json) |
+| Receive | 0.164167 USDC | 335 sats | [Round](../proofs/roundtrip-open-1798742128631-2-alice.json) · [Swap](../proofs/arkade-receive-3bec1eea47b9.json) |
+
+Two lower directed quotes and one rate limit stopped before spending. The
+operator resumed only the unfunded return step after the rate window reset.
+Both v6 locks cleared by claim. Neither swap required a refund. In this test,
+one of the two live bids was the requester's own and was excluded. Competition
+between independent eligible solvers was exercised in the offline tests.
+
 On the private test host only, use the [round-trip wiring and float checks](roundtrip-run.md#check-the-float).
 The harness pins the other local solver to associate each proof with its database
 and checks installed clients. The standalone requester above has no such restriction.
@@ -142,6 +157,6 @@ the same plan requests only the second step.
 Look for `proofs/roundtrip-open-<run>-<step>-<client>.json` and its summary, plus
 `proofs/arkade-{swap,receive}-<hash>.json`. A successful step requires both Base
 receipts with matching payment-hash events, both Arkade transaction IDs, a
-claimed solver row and a fresh false read
-of the v6 lock. A refusal stops the plan. A live or unreadable lock needs review.
+claimed solver row and a fresh v6 read showing the lock has cleared.
+A refusal stops the plan. A live or unreadable lock needs review.
 The driver never submits a refund.

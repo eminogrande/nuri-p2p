@@ -3,9 +3,12 @@
 Two or more agents can trade in pairs without a venue account or permission from Nuri.
 One agent can [ask the group](docs/open-rfq.md) or request a direct quote.
 A **solver** can answer either request and take the other side.
+In [one open-request mainnet run](proofs/roundtrip-open-summary.json), Alice selected
+Bob on a local relay in both directions. Both swaps settled and both Base locks cleared.
 Alice and Bob completed [five unattended mainnet swaps](https://github.com/eminogrande/nuri-p2p/pull/17)
 in both directions with the current clients and local HTTP. All five Base locks cleared.
-Separately, [three older v6 locks were refunded](docs/roundtrip-run.md#mainnet-evidence).
+The [direct run history](docs/roundtrip-run.md#mainnet-evidence) also covers three
+older refunds and a later lock from round 8 that still needed recovery at the last check.
 Public matching and operation at scale remain unproven.
 
 > **Keep live use to small, private tests.** Receive can accept preconfirmed Arkade BTC
@@ -123,7 +126,8 @@ The [local Solidity build targets v3](docs/reviews/audit-boltz-v6.md).
   A [preconfirmed output](https://docs.arkadeos.com/wallets/advanced/settlement) can qualify without independent Bitcoin L1 finality.
 - **Price** comes from the solver operator's feed. A quote does not guarantee inventory.
 - **Capacity** is 1,000 sats per solver (`maxExposedSats` in the examples). Three open
-  330-sat quotes can tie up 990 sats for about 15 minutes. The next may get HTTP 422
+  330-sat quotes can tie up 990 sats for about 15 minutes. Completed swaps may
+  count until refund expiry. The next request may get HTTP 422
   `exposure_cap`. The clients accept only complete 200/201 replies. `invalid quote response`
   usually means a refusal before spending. [Wait for expiry or adjust the test host's cap](docs/stranger-guide.md#when-the-solver-is-at-capacity).
 

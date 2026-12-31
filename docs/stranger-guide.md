@@ -236,8 +236,9 @@ client before approval or funding. No funds moved on that request.
 examples each set `limits.maxExposedSats` to 1,000. The [solver counts active rows](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-corridors-evm/src/db/evmSwapStore.ts#L180-L191),
 including accepted previews. Three outstanding 330-sat quotes use 990 sats. A fourth
 can be refused. An unused quote counts until the watcher processes expiry, about
-15 minutes with `quoteValiditySeconds: 900`. [Completed swaps release capacity](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-core/src/core/evmSwapState.ts#L25-L60)
-as soon as they reach a terminal state.
+15 minutes with `quoteValiditySeconds: 900`. Allow for completed swaps to count
+until their refund windows expire. Check the solver's remaining capacity before
+relying on a newly completed swap to free a slot.
 
 1. Wait for old quotes to clear. Check outstanding swaps and available inventory before
    requesting a fresh quote. The [same refusal code](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-core/src/core/rfqProtocol.ts#L265-L283)

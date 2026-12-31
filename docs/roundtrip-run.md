@@ -11,6 +11,12 @@ in both directions. The first cycle below ran once, followed by another Alice se
 All five v6 locks cleared by claim. A separate HTTP 422 `exposure_cap` refusal stopped
 before spending. No lock was stranded during the five rounds.
 
+The [later direct round 8](../proofs/roundtrip-8-alice.json) left 164,337 USDC
+units locked until a claim or refund. Its timeout is Base block 77,845,792.
+The [open run record](../proofs/roundtrip-open-summary.json) includes a separate
+v6 read for that key. A clear result in a later run's summary only covers the
+swaps in that run. Recheck the key before taking any recovery action.
+
 The three older locks open at the [Audit B snapshot](reviews/audit-arkade-scripts.md)
 were each refunded for 200,000 units on Base. The successful v6 refunds were at blocks
 [77,735,516](https://basescan.org/tx/0xda70240a6cd0ff57090b2135850c127a0b77a463c2623b63b965ad4c0b74b925),
