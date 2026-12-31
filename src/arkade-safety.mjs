@@ -203,14 +203,20 @@ export function checkWindows(note, direction, tip, nowMs, funding, margin = proc
   const gap = Number(units(margin));
   if (!Number.isSafeInteger(gap * 1000)) refuse("invalid order margin");
   const blocks = assertBlockHeight(note.evmTimeoutBlock) - assertBlockHeight(tip.number);
+  // The node's block timestamp is normally a few milliseconds AHEAD of our own
+  // clock, so a tip ahead of nowMs is not a fault and must not refuse. Allow
+  // one second of skew in that direction, keep the staleness bound, and
+  // measure the remaining time from the later of the two clocks so every
+  // window check stays on the conservative side.
   if (!Number.isSafeInteger(nowMs) || !Number.isSafeInteger(tip.timestampMs) || tip.timestampMs % FAST_BLOCK_MS !== 0 ||
-      Math.floor(tip.timestampMs / 1000) !== tip.timestamp || tip.timestampMs > nowMs || nowMs - tip.timestampMs > MAX_TIP_AGE_MS)
+      Math.floor(tip.timestampMs / 1000) !== tip.timestamp || tip.timestampMs > nowMs + 1000 || nowMs - tip.timestampMs > MAX_TIP_AGE_MS)
     refuse("stale or invalid Base tip");
+  const now = Math.max(nowMs, tip.timestampMs);
   const ark = note.refundLocktime;
-  if (!Number.isSafeInteger(ark) || ark * 1000 <= nowMs || ark > 0xffffffff || blocks <= 0)
+  if (!Number.isSafeInteger(ark) || ark * 1000 <= now || ark > 0xffffffff || blocks <= 0)
     refuse("expired or invalid refund deadline");
   const earlyMs = tip.timestampMs + blocks * FAST_BLOCK_MS;
-  const lateMs = nowMs + blocks * SLOW_BLOCK_MS;
+  const lateMs = now + blocks * SLOW_BLOCK_MS;
   const send = direction === "send";
   const separationMs = send ? ark * 1000 - lateMs : earlyMs - ark * 1000;
   if (separationMs < gap * 1000) refuse("insufficient refund ordering margin");
@@ -221,10 +227,10 @@ export function checkWindows(note, direction, tip, nowMs, funding, margin = proc
   const reserveMs = (send ? 1 : 2) * periodMs + QUOTE_DRIFT_SECONDS * 1000;
   if (funding && reserveMs > (POLLS[direction] - 1) * POLL_SECONDS * 1000)
     refuse("observation exceeds the polling window");
-  if (funding && (!Number.isSafeInteger(note.validUntil) || note.validUntil * 1000 <= nowMs + reserveMs))
+  if (funding && (!Number.isSafeInteger(note.validUntil) || note.validUntil * 1000 <= now + reserveMs))
     refuse("quote expires before funding can be observed");
   const requiredMs = 1_800_000 + (funding ? reserveMs : 0);
-  if ((send ? earlyMs : ark * 1000) - nowMs < requiredMs) refuse("insufficient claim window");
+  if ((send ? earlyMs : ark * 1000) - now < requiredMs) refuse("insufficient claim window");
 }
 
 export async function checkSwap(provider, note, direction, signer, { funding = true, minimum } = {}) {
