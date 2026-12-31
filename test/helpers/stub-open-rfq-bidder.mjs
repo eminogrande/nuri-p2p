@@ -108,6 +108,7 @@ export async function startStubOpenRfqBidder({
   });
   return {
     pubkey,
+    card,
     ready,
     received,
     published, directed,

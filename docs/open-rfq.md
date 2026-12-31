@@ -96,6 +96,14 @@ age, without independent Bitcoin L1 depth.
 
 ## What the clients check
 
+**Ranking rule.** For the exact input, take the largest eligible net output
+(`to_amount` after the solver's fees). Compare integer USDC units on send and
+sats on receive. The floor is inclusive. For example, 160,000 beats 155,000
+units for 500 sats. At a floor of 155,001 only the first qualifies. A signer
+pin narrows eligibility even when another solver pays more. For equal outputs
+the pinned SDK orders by solver public key, then event ID. Relay arrival order
+doesn't decide between solvers.
+
 1. A kind 24860 open request has a five-second window. The pinned SDK collects
    sealed kind 24859 bids and ranks the best offer from each solver. The driver
    independently checks the signatures, single recipient and event reference,
@@ -110,6 +118,48 @@ age, without independent Bitcoin L1 depth.
    deadline stops spending. After funding, an unproven counter-lock stops disclosure.
    The first lock may still require [recovery](roundtrip-run.md). Keep the private
    note. Never infer a refund or claim from a timeout or from a cleared mapping alone.
+
+The bid must outlive both the collection window and selection. The SDK can
+discard expired replies before they reach the proof. Among the candidates
+that remain, `rankedBest` identifies the first bid with every check marked
+`ok`. If none qualify, the client stops before requesting a directed quote.
+If the selected solver refuses or worsens the price, the client stops too.
+It never funds a runner-up automatically.
+
+**Losing bids.** The pinned solver [previews the price](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-app/src/ops/openRfq.ts)
+and [records the bid in memory](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-app/src/admin/bids.ts).
+Only the selected signer receives the directed RFQ ID and payment hash.
+An unselected preview expires at `valid_until` without a swap row, reservation
+or cancellation transaction. An unused *directed quote* is different. It
+can tie up capacity until its own deadline, even without funding.
+
+## Two competing solvers on mainnet
+
+On 2026-12-31 Alice requested Arkade sats for **164,659 Base USDC units**
+(0.164659 USDC) on a loopback relay. She set a floor of 331 sats with no
+signer pin. Both bids passed every check on the same request.
+
+| Solver | Receive fee | Net bid | Outcome |
+|---|---:|---:|---|
+| Carol | 0 bps | 334 sats | Received the only directed RFQ and settled |
+| Bob | 50 bps | 332 sats | Bid expired at 23:16:12 UTC without a swap row |
+
+The [client proof](../proofs/arkade-receive-e7af0eecd5c3.json) identifies
+the selected bid. The [round record](../proofs/roundtrip-open-1798758934679-1-alice.json)
+includes the five transaction IDs, amounts, fees, solver transitions,
+contract reads and two separate unfunded refusals. Alice approved and
+[locked](https://basescan.org/tx/0x2ed91feafa8e0ce7c1181bf4837c03cd5627f87d6467a5229d421c6f17abc119)
+the exact input, claimed the Arkade payout and Carol
+[claimed the USDC](https://basescan.org/tx/0xa5effe46a3e4c877df0b77443859ac66b1765a71f7fe77585d2104c0c54da744).
+
+Bob's swap rows, event counts, committed sats and wallet balance were
+unchanged across 161 samples spanning the request, expiry and settlement.
+His existing 335 committed sats predated this request. Neither EVM table
+matched the open ID, directed ID or payment hash. The only v6 lock for the
+payment hash named Carol. With the same terms and Bob as claimant,
+`swaps(key)` was false at every sampled block, including while Carol's
+lock was live. Both keys were clear after the claim. See the
+[verification steps](roundtrip-run.md#verify-competition-on-the-private-relay).
 
 ## Third solver evidence
 
@@ -141,9 +191,8 @@ the two swaps that settled. Alice selected Bob for both funded steps.
 
 Two lower directed quotes and one rate limit stopped before spending. The
 operator resumed only the unfunded return step after the rate window reset.
-Both v6 locks cleared by claim. Neither swap required a refund. In this test,
-one of the two live bids was the requester's own and was excluded. Competition
-between independent eligible solvers was exercised in the offline tests.
+Both v6 locks cleared by claim. Neither swap required a refund. In this earlier
+test one of the two live bids was the requester's own and was excluded.
 
 On the private test host only, use the [round-trip wiring and float checks](roundtrip-run.md#check-the-float).
 The harness pins the other local solver to associate each proof with its database
