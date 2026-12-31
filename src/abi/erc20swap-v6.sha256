@@ -1,0 +1,4 @@
+# BoltzExchange/boltz-core @ a932d49c4daaeae3d7940dc1519bf77ef92e6dc1
+# contracts/{ERC20Swap,TransferHelper}.sol built under src/ with solc 0.8.33, Osaka.
+# Forge ABI and Base runtime with the constructor domain applied (docs/reviews/audit-boltz-v6.md).
+3aa363fc232a56de3e7c3ded44284b9a8cd8e1dd65acff03193eabc738ecd71f  src/abi/erc20swap-v6.json

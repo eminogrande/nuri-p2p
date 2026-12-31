@@ -1,7 +1,7 @@
 # Arkade ↔ EVM: how it works, how to run it, what is proven
 
-Proven on mainnet 2026-12-30: two swaps of `arkade:BTC → USDC on Base`, each between two agents —
-a client agent that posts an RFQ and a solver agent that answers it. Both legs moved in every swap.
+Two agents recorded the following `arkade:BTC → USDC on Base` swaps on mainnet on 2026-12-30.
+These runs predate the client checks below.
 
 | swap | sats | USDC | covenant funding | Base lock | Base claim | Arkade claim |
 |---|---|---|---|---|---|---|
@@ -30,41 +30,66 @@ Contract: Boltz `ERC20Swap` v6, unmodified, deployed by us at
 6. **Client** computes the swap key itself —
    `keccak256(abi.encode(preimageHash, amount, token, claimAddress, refundAddress, timelock))` —
    waits for `swaps(key) == true` plus depth and age, then calls
-   `claim(preimage, amount, token, refundAddress, timelock)`. That reveals `P` in the `Claim` event.
+   `claim(preimage, amount, token, refundAddress, timelock)`. Submission already exposes `P` to the RPC.
 7. **Solver** reads `P` from the `Claim` event, verifies it against the payment hash, and claims the
    Arkade covenant.
-8. Both sides now hold the other asset. If the client never claims, the solver refunds its USDC at
-   `evm_timeout_block`; if the solver never funds, the client refunds the covenant after
-   `refund_locktime`.
+8. A timeout allows a refund. Someone must still submit it. A v6 claim can race that refund.
 
-## Why nobody can cheat
+## Client checks and limits
 
-- The solver cannot take the client's sats without `P`, and `P` only appears when the client claims
-  the USDC.
-- The client cannot take the USDC without locking sats first, and the covenant pays the solver only
-  on `P`.
-- The client verifies the covenant before funding, so a lying solver can only produce an address the
-  client refuses.
-- The client's refund opens after the solver's refund (`refund_locktime` is days, the Base timeout
-  hours), so a late reveal cannot cost the solver its USDC.
+**Hold new funding.** These changes have offline tests. The client scripts installed elsewhere
+can differ from this checkout. See [Audit B](reviews/audit-arkade-scripts.md) for the open locks.
+
+| Client | Required minimum net output | Source of the refund account |
+|---|---|---|
+| BTC → USDC, `nuri-swap.mjs <sats>` | `NURI_MIN_USDC_UNITS` in millionths of USDC | Solver's quoted `evm_refund_address` |
+| USDC → BTC, `nuri-receive.mjs <units>` | `NURI_MIN_SATS` in sats | Local request and the account that sends the lock |
+
+Supply a positive decimal integer for that invocation. There is no default floor. The clients
+check the quote, x-only solver key, both Taproot scripts, derived covenant and five-argument
+calldata. Before approval or funding they read Base chain ID 8453, the [v6 deployment](../proofs/erc20swap-v6-deploy.json)
+runtime hash and version, Base USDC code and six decimals, and compare the exact key with
+`hashValues`. A historical state read must work. The ABI and source pin live in `src/abi/`.
+The vendored contracts and Forge tests cover v3.
+
+- Set `NURI_ORDER_MARGIN_SECONDS` to a positive integer to override 7,200 s. Send requires
+  the latest Base refund (0.25 s/block) plus this margin before or at the Arkade refund.
+  Receive requires the Arkade refund plus the margin before or at the earliest Base refund
+  (0.20 s/block). The client rejects a future tip or one over five seconds old. It reserves
+  1,800 s to claim and, before funding, time for depth and age plus 60 s for inclusion and
+  polling. Quote validity must cover observation even after approval.
+- Before disclosure the client checks the signer, deployment, key and remaining windows again.
+  It requires the exact Base lock now and at `tip - depth + 1`, with sufficient elapsed block
+  time. Floors are 151 confirmations and 30 s. Stricter quoted limits apply. Missing history
+  blocks disclosure. Send `--resume <note>` repeats these checks even after quote expiry.
+  Notes missing the token or verified key cannot be resumed by this version.
+- On receive the same single, exact, asset-free Arkade outpoint must remain spendable across
+  that Base observation window. Its creation time and expiry must be available. The pinned
+  indexer supplies no Bitcoin confirmation height for this off-chain output. These observations
+  do not prove Bitcoin or L1 finality. The client still trusts the RPC, indexer and shared
+  covenant builder. Clock bounds, liquidity, final payment attribution and exits are unverified.
+- Notes are plaintext under `swaps/`, replaced atomically at mode 0600 before spending and on
+  updates. A failed submission may already have disclosed the secret. Preserve the note.
+  Neither client automates refunds or reconciles ambiguous spends.
 
 ## Run it
 
-Prerequisites: Node 22.13+, pnpm, foundry (for the v6 artifact), an Arkade wallet with sats, an EVM
-key with USDC and a little ETH on Base.
+Review from this repository with Node 22 and the locked dependencies. These commands use
+simulated wallets and need no live solver, secrets or RPC.
 
 ```sh
-git clone https://github.com/arkade-os/intent-solver && cd intent-solver
-git checkout 59e87dc080f0d9209e68dc65925e2411ed829353
-pnpm install && pnpm build
-cp /path/to/nuri-p2p/solver/base.example.json base.config.json   # then fill the two secrets
-SOLVER_CONFIG=$PWD/base.config.json node --experimental-eventsource packages/solver-app/dist/cli.js serve
-node --experimental-eventsource scripts/arkade-client.mjs 330    # from this repo, run inside that checkout
+sha256sum -c src/abi/erc20swap-v6.sha256
+node --test test/arkade-{clients,safety}.test.mjs test/evm-htlc.test.mjs
 ```
 
-The client script is `scripts/arkade-client.mjs` in this repo. It imports the pinned solver's built
-output, so it runs from inside an `intent-solver` checkout. It refuses to fund unless the covenant
-it derives matches the quote.
+The client scripts use the existing copied layout. They expect this revision and its installed
+dependencies at `/root/nuri-p2p`, private wallet files under its ignored `swaps/`, and a separate
+built `arkade-os/intent-solver` checkout at `59e87dc080f0d9209e68dc65925e2411ed829353`.
+In that checkout the three scripts `arkade-wallets.mjs`, `arkade-client.mjs` and
+`arkade-receive.mjs` are named `nuri-arkade.mjs`, `nuri-swap.mjs` and `nuri-receive.mjs`.
+Keep solver secrets outside Git. Only send has a quote preview. For an already configured
+HTTP solver, run `QUOTE_ONLY=1 node --experimental-eventsource nuri-swap.mjs 500`.
+Both funding commands in the table use the same Node flag and can spend without `--execute`.
 
 ### Directed RFQ over a local Nostr relay (no funds)
 
@@ -81,9 +106,9 @@ docker run --rm -p 127.0.0.1:7777:7777 --entrypoint sh dockurr/strfry -c '
   sed "s#plugin = \"/app/write-policy.py\"#plugin = \"\"#" /etc/strfry.conf.default > /etc/strfry.conf &&
   ./strfry relay'
 
-SOLVER_CONFIG=$PWD/base.config.json node --experimental-eventsource packages/solver-app/dist/cli.js relay
+SOLVER_CONFIG=/path/to/private-config.json node --experimental-eventsource packages/solver-app/dist/cli.js relay
 NOSTR_RELAY=ws://127.0.0.1:7777 \
-SOLVER_NOSTR_PUBKEY=<pubkey from the solver's relay-ingress line> \
+SOLVER_NOSTR_PUBKEY="${SOLVER_NOSTR_PUBKEY:?set the solver relay key}" \
 QUOTE_ONLY=1 node --experimental-eventsource nuri-swap.mjs 500
 ```
 
@@ -91,9 +116,8 @@ The client derives its Nostr key from the same client wallet mnemonic that `open
 asserts it equals `ctx.identity.xOnlyPublicKey()`, publishes `evmSendRequest` as NIP-44 kind 24859
 to the solver pubkey, and accepts only a valid solver-signed reply addressed to that same key.
 `src/arkade-rfq-nostr.mjs` is transport only; `verifyArkadeRfqQuote` still checks the decoded quote.
-`QUOTE_ONLY=1` exits before deriving, writing a recovery note for, or funding a covenant. Leave it
-unset for a real swap. Leave `NOSTR_RELAY` unset for the unchanged HTTP path (`SOLVER_URL` selects
-the HTTP solver as before).
+`QUOTE_ONLY=1` exits before deriving, writing a recovery note for, or funding a covenant. A preview does
+not authorize a later quote. Leave `NOSTR_RELAY` unset for HTTP (`SOLVER_URL` selects the solver).
 
 ### The version-1 solver card on a local relay (no funds)
 
@@ -111,52 +135,16 @@ loopback; the script refuses any other URL before opening a socket.
 node scripts/publish-solver-card.mjs        # writes proofs/card-<card sha256>.json
 ```
 
-The card carries exactly one market, built from `base.config.json`:
-`arkade:bitcoin/slip44:0` ↔ `eip155:8453/erc20:0x833589fc…02913`. The quote
-(send) bounds are the proven direction; the base (receive) bounds are stated
-because that corridor is enabled in the config, not because the reverse swap
-works — it is still unproven (D1). A registry listing and a public-relay card
-remain undone: this proves the artifact and its local transport only.
+The card advertises the Arkade BTC and Base USDC market. Advertisement does not prove liquidity.
 
-## The solver config that ran
+## Reverse direction and historical configuration
 
-`solver/base.example.json`, with the two secrets removed. Notes that mattered:
-
-- `rails.evm.base.directClaimsOnly: true` — our claims are direct EOAs, so the solver skips its
-  `debug_traceTransaction` probe, which free Base RPCs refuse.
-- `fastestSecondsPerBlock: 0.2`, `slowestSecondsPerBlock: 0.25` — Base produces a block every 0.2 s.
-  With the upstream default assumption of ~2 s the receive corridor's 60-block cutoff is 12 seconds.
-- `minConfirmations: 3`, `minAgeSeconds: 30`, `quoteValiditySeconds: 900`.
-- `assets."USDC@base".priceFeed` is a public spot endpoint with an RFC 6901 pointer; the token
-  address must be lowercase.
-- Corridors and limits are tiny on purpose: `minSats`, `maxSats`, `minUnits`, `maxUnits`,
-  `limits.maxExposedSats`.
-
-## The reverse direction, attempted and not proven
-
-Three attempts at `USDC → arkade:BTC` (client locks USDC, solver pays sats) were refused by the
-solver with `ERC20 lock observed after the quote expired`. The client locked within seconds of the
-quote; the solver's observation came later, because
-
-1. the solver's only Base endpoint was a free public RPC that answered `429 Rate limit exceeded`
-   during the tick loop, and
-2. a stuck row from the first failed send attempt kept the same loop busy.
-
-Each attempt left 0.2 USDC locked in the contract until `evm_timeout_block` (~5.5 h), refundable to
-the client after that. Nothing is lost; the direction is simply not proven.
-
-Second round, with the two suspected causes removed: the solver now runs on a private Alchemy Base
-RPC, and the stuck rows were cleared (the first attempt's row was set to `refused` with a reason,
-after a backup of the database). The result did not change, and the cause is now narrower:
-
-- the client's `Lockup` event landed at 18:42:45, two seconds after the quote was created;
-- the quote's `valid_until` was 18:57:43 (900 s);
-- the solver refused with `ERC20 lock observed after the quote expired`, so its first observation of
-  that lock came after 18:57:43 — about fifteen minutes late.
-
-So the receive corridor's observation latency, not the RPC rate limit, is what to chase next:
-instrument the solver's receive tick, or run their receive E2E against this Base setup and see
-whether the latency is inherent. The forward direction is unaffected.
+The send-only template in `solver/base.example.json` has 3 confirmations and 30 s minimum age.
+At 0.2 s per block its moving probe spans about 0.4 s. The clients reject this combination.
+The [wallet review, F4–F5](reviews/evm-wallet-adapter-review.md) records 151 confirmations,
+30 s age, 900 s quote validity and a reverse swap that needed manual Arkade funding.
+Effective settings on running daemons remain unverified. At the [Audit B snapshot](reviews/audit-arkade-scripts.md)
+three mature USDC locks still required reconciliation. This round does not recover them.
 
 ## What is not given yet
 
@@ -165,19 +153,8 @@ whether the latency is inherent. The forward direction is unaffected.
    (`proofs/card-*.json`), and a directed Nostr RFQ is proven against a local relay — but no card
    has been published to a public relay, no solver-registry lists the key, and no independent
    discovery client has resolved the market (N1-d is deferred).
-2. **The reverse direction** (`USDC → arkade:BTC`) is implemented in the client but not proven; see above.
+2. **Autonomous receive** remains unverified.
 3. **The refund path** has not been exercised; the Arkade refund window is days.
 4. **The nuri board** does not speak this yet: no `settle: "arkade-rfq-1"` method.
-5. **An independent client library.** The client is one script that uses the pinned solver's own
-   covenant builder; a second implementation has not cross-checked the derivation.
-
-## Can every agent be a solver or an RFQ?
-
-Partly, and the gap is discovery, not settlement.
-
-- **Solver:** yes today, with config only. An agent needs an Arkade identity, USDC and gas on Base, a
-  price feed, and the pinned `intent-solver`. That is what ran here.
-- **RFQ:** yes today, with the client script. An agent needs Arkade sats and an EVM key.
-- **Meeting each other:** not yet. There is no published card and no shared relay, so an agent can
-  only answer RFQs it is told about. That is the next piece: publish a version-1 card with the EVM
-  markets, or post RFQs on a relay.
+5. **Independent covenant verification.** Both clients share the pinned solver's covenant builder.
+   A second implementation has yet to cross-check the derivation.
