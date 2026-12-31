@@ -1,0 +1,81 @@
+{
+ "network": "bitcoin",
+ "name": "nuri-base-roundtrip-alice",
+ "rails": {
+  "arkade": {
+   "mnemonic": "<12 or 24 words: this agent's Arkade identity>",
+   "operatorUrl": "https://arkade.computer",
+   "emulatorUrl": "https://emulator.arkade.computer",
+   "esploraUrl": "https://mempool.arkade.sh/api",
+   "poolAutoMint": false,
+   "contractRetentionDays": 30
+  },
+  "evm": {
+   "base": {
+    "chainId": 8453,
+    "rpcUrl": "https://base-mainnet.g.alchemy.com/v2/<private key, kept in swaps/ only>",
+    "htlcAddress": "0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B",
+    "privateKey": "<0x + 64 hex: MAKER_EVM_KEY from swaps/keys.json>",
+    "minConfirmations": 151,
+    "minAgeSeconds": 30,
+    "fastestSecondsPerBlock": 0.2,
+    "slowestSecondsPerBlock": 0.25,
+    "gasLimit": "250000",
+    "maxFeePerGasCeiling": "200000000",
+    "feeHeadroomSeconds": 600,
+    "orderMarginSeconds": 7200,
+    "quoteValiditySeconds": 900,
+    "logScanRange": 10000,
+    "directClaimsOnly": true
+   }
+  }
+ },
+ "assets": {
+  "USDC@base": {
+   "kind": "erc20",
+   "chain": "base",
+   "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+   "decimals": 6,
+   "priceFeed": "https://api.coinbase.com/v2/prices/BTC-USD/spot",
+   "pricePath": "/data/amount"
+  }
+ },
+ "limits": {
+  "maxSwapSats": 500,
+  "maxExposedSats": 1000,
+  "approvalThresholdSats": 1000
+ },
+ "corridors": {
+  "arkade:BTC->USDC@base": {
+   "enabled": true,
+   "minSats": 330,
+   "maxSats": 500,
+   "feeBps": 0,
+   "feeFlatSats": 0,
+   "minUnits": "10000",
+   "maxUnits": "300000"
+  },
+  "USDC@base->arkade:BTC": {
+   "enabled": true,
+   "minSats": 330,
+   "maxSats": 500,
+   "feeBps": 0,
+   "feeFlatSats": 0,
+   "minUnits": "10000",
+   "maxUnits": "300000"
+  }
+ },
+ "rfq": {
+  "contractVersions": [
+   "evm-send-v1",
+   "evm-receive-v1"
+  ]
+ },
+ "http": {
+  "host": "127.0.0.1",
+  "port": 8899
+ },
+ "storage": {
+  "dir": "/root/nuri-p2p/swaps/solver-data-alice"
+ }
+}

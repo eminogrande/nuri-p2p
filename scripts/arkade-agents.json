@@ -1,0 +1,36 @@
+{
+  "what": "Non-secret wiring for the two round-trip agents. Private keys live in <live repo>/swaps/keys.json, Arkade mnemonics in <live repo>/swaps/arkade.json, and both stay out of the repo.",
+  "liveRepo": "/root/nuri-p2p",
+  "solverDir": "/root/arkade-solver",
+  "agents": {
+    "alice": {
+      "arkadeIdentity": "client",
+      "evmKeyName": "MAKER_EVM_KEY",
+      "evmAddress": "0x01735e2D0d52C57434c1119Bb3D3e9b6574F8843",
+      "solverUrl": "http://127.0.0.1:8899",
+      "solverConfig": "/root/nuri-p2p/swaps/solver-alice.config.json",
+      "solverStorage": "/root/nuri-p2p/swaps/solver-data-alice"
+    },
+    "bob": {
+      "arkadeIdentity": "solver",
+      "evmKeyName": "TAKER_EVM_KEY",
+      "evmAddress": "0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa",
+      "solverUrl": "http://127.0.0.1:8898",
+      "solverConfig": "/root/nuri-p2p/swaps/solver-bob.config.json",
+      "solverStorage": "/root/nuri-p2p/swaps/solver-data-bob"
+    }
+  },
+  "clientScripts": {
+    "send": "nuri-swap.mjs",
+    "receive": "nuri-receive.mjs"
+  },
+  "contract": {
+    "erc20swapV6": "0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B",
+    "usdc": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+  },
+  "notes": [
+    "clientScripts are the INSTALLED copies inside solverDir. They are the fixed clients (scripts/arkade-client.mjs, scripts/arkade-receive.mjs) plus the --agent plumbing, copied there as nuri-swap.mjs and nuri-receive.mjs.",
+    "A client script runs with SOLVER_URL pointing at the OTHER agent's solver daemon, so the two agents never share an EVM key or an Arkade identity in the same round.",
+    "arkadeIdentity is the role name in <live repo>/swaps/arkade.json (client, solver) and also the suffix of the client-side sqlite file arkade-<role>.sqlite."
+  ]
+}

@@ -86,6 +86,35 @@ Early refunds and wrong-secret claims are refused by the network. Proof: `proofs
   and filled through the board. The `htlc-v1` board adapter still answers `no_adapter_yet`
   (`src/settle-htlc.mjs`), and there is no Arkade settlement method on the board.
 
+## Round trips between two agents
+
+Two agents, each with its own Arkade identity, its own EVM key and its own
+solver daemon, swapping Arkade BTC for USDC on Base and back, with each agent
+acting as the RFQ client and as the solver.
+
+**State: prepared, not run.** The fix round (PR #13) rewrote both client scripts
+with pre-funding and pre-disclosure guards. The round-trip driver is ready for
+those clients; running rounds against the older installed clients would burn
+float that the fixed clients need, so the run waits for the reviewer's install.
+
+- `docs/roundtrip-run.md` — the float arithmetic, the plan, the risks, and the
+  exact install and run procedure.
+- `docs/stranger-guide.md` — how to run one side of a swap with no knowledge of
+  the other side.
+- `scripts/arkade-float-plan.mjs` — the arithmetic, read only. It prints the
+  float, what each round costs, how many rounds the float supports with no
+  top-up, and the minimum top-up for the requested number of rounds.
+- `scripts/arkade-roundtrip.mjs` — the driver: an explicit plan, a float gate
+  before anything is signed, the fixed clients' guards set explicitly, the
+  quote and its margins recorded per round, refusals reported verbatim, and a
+  stop on the first failure or on a stranded lock.
+- `scripts/arkade-side.mjs` — one CLI entry for either side: `doctor`, `solver`
+  and `client`.
+
+The plan is float-balanced: a four round cycle that returns every balance to
+where it started, so ten rounds do not drain either side. On the float as it is
+now, ten rounds need no top-up at all.
+
 ## Run it
 
 ```sh
@@ -121,7 +150,10 @@ src/constants.mjs      addresses and values we depend on, verified on chain
 index.html             the whole product for a person, one file
 test/                  Node and Forge tests
 scripts/prove*.mjs     real swaps end to end, each writes a proof
-scripts/arkade-*.mjs   the Arkade clients and wallet helper
+scripts/arkade-*.mjs   the Arkade client, receive attempt and wallets
+scripts/arkade-side.mjs        one CLI entry for either side of a swap
+scripts/arkade-roundtrip.mjs   the two agent round trip driver
+scripts/arkade-float-plan.mjs  the float arithmetic for the round trips
 scripts/publish-solver-card.mjs  the version-1 card, kind 38859, local relay only
 solver/                example config for the pinned intent-solver
 contracts/             Boltz v3 ERC20Swap / EtherSwap sources (Foundry)
