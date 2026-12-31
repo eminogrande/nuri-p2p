@@ -39,6 +39,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, crea
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { ethers } from '/root/nuri-p2p/node_modules/ethers/lib.esm/index.js'
+import { project } from './arkade-float-model.mjs'
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const WIRING_FILE = process.env.AGENTS_FILE ?? `${REPO}/scripts/arkade-agents.json`
@@ -49,8 +50,12 @@ const ROUNDS = Number(process.env.ROUNDS ?? '10')
 const START_ROUND = Number(process.env.START_ROUND ?? '1')
 const SEND_SATS = Number(process.env.SEND_SATS ?? '330')
 const ROUND_TIMEOUT_MS = Number(process.env.ROUND_TIMEOUT_MS ?? '2700000')
-const LOCK_GAS_EST = process.env.LOCK_GAS_EST ?? '0.0008'
-const CLAIM_GAS_EST = process.env.CLAIM_GAS_EST ?? '0.00035'
+// Gas for the Base side: an ERC20 approval and the v6 lock on the side that
+// locks, the v6 claim on the side that claims. The estimate follows the live
+// base fee, because the clients pay baseFee x 2 plus a tip.
+const GAS = { approve: 52000, lock: 78285, claim: 54768 }
+const LOCK_GAS_EST = process.env.LOCK_GAS_EST ?? null
+const CLAIM_GAS_EST = process.env.CLAIM_GAS_EST ?? null
 const USDC_MARGIN_BPS = Number(process.env.USDC_MARGIN_BPS ?? '200')
 const PRICE_URL = 'https://api.coinbase.com/v2/prices/BTC-USD/spot'
 const LOG_DIR = `${LIVE}/swaps/roundtrip-logs`
@@ -99,8 +104,9 @@ const arkadeCoins = (dbPath) => {
   if (!existsSync(dbPath)) return null
   const db = new Database(dbPath, { readonly: true })
   try {
-    return db.prepare('select value, is_spent from ark_vtxos where is_spent = 0').all()
-      .map((r) => Number(r.value))
+    return db.prepare('select value, is_spent, expires_at from ark_vtxos').all()
+      .filter((r) => !r.is_spent)
+      .map((r) => ({ value: Number(r.value), expiresAt: r.expires_at ?? null }))
   } finally { db.close() }
 }
 const arkadeSpendable = (name, side) => {
@@ -284,6 +290,10 @@ const main = async () => {
 
     // ---- preflight: nothing is signed or sent before this passes -------
     const ups = await priceUnitsPerSat()
+    const tip = await provider.getBlock('latest')
+    const weiPerGas = Number(tip.baseFeePerGas) * 2
+    const lockGasEst = LOCK_GAS_EST ? Number(LOCK_GAS_EST) : ((GAS.approve + GAS.lock) * weiPerGas * 1.5) / 1e18
+    const claimGasEst = CLAIM_GAS_EST ? Number(CLAIM_GAS_EST) : (GAS.claim * weiPerGas * 1.5) / 1e18
     const expectedUnits = Math.floor(SEND_SATS * ups)
     const receiveUnits = process.env.RECEIVE_UNITS
       ? BigInt(process.env.RECEIVE_UNITS)
@@ -293,29 +303,30 @@ const main = async () => {
     record.preflight = {
       priceUnitsPerSat: ups, sendSats: SEND_SATS, expectedUsdcUnits: expectedUnits,
       receiveUnits: receiveUnits.toString(), expectedCovenantSats: Math.floor(expectedCovenantSats),
-      usdcMarginBps: USDC_MARGIN_BPS, lockGasEstEth: LOCK_GAS_EST, claimGasEstEth: CLAIM_GAS_EST,
+      usdcMarginBps: USDC_MARGIN_BPS, baseFeePerGas: Number(tip.baseFeePerGas),
+      lockGasEstEth: lockGasEst, claimGasEstEth: claimGasEst,
     }
     const pre = await snapshot()
     record.balancesBefore = compact(pre)
-    const arkadeOf = (name, side) => side === 'client' ? pre[name].arkade.clientView : pre[name].arkade.solverView
-    const short = []
-    if (dir === 'send') {
-      // The client funds the Arkade covenant; the solver locks USDC and claims Arkade.
-      const funds = arkadeOf(clientName, 'client')
-      if (!funds || funds.sats < SEND_SATS) short.push(`${clientName} Arkade ${funds?.sats ?? 'unknown'} sats < ${SEND_SATS} sats for the covenant`)
-      const usdcUnits = BigInt(pre[solverName].evm.usdcUnits)
-      if (usdcUnits < needUnits) short.push(`${solverName} USDC ${usdcUnits} units < ${needUnits} units to lock`)
-      if (Number(pre[solverName].evm.eth) < Number(LOCK_GAS_EST)) short.push(`${solverName} has ${pre[solverName].evm.eth} ETH < ${LOCK_GAS_EST} for approve+lock`)
-      if (Number(pre[clientName].evm.eth) < Number(CLAIM_GAS_EST)) short.push(`${clientName} has ${pre[clientName].evm.eth} ETH < ${CLAIM_GAS_EST} to claim`)
-    } else {
-      // The client locks USDC; the SOLVER funds the Arkade covenant; the solver claims USDC.
-      const funds = arkadeOf(solverName, 'solver')
-      if (!funds || funds.sats < Math.floor(expectedCovenantSats)) short.push(`${solverName} Arkade ${funds?.sats ?? 'unknown'} sats < ${Math.floor(expectedCovenantSats)} sats to fund the covenant`)
-      const usdcUnits = BigInt(pre[clientName].evm.usdcUnits)
-      if (usdcUnits < receiveUnits) short.push(`${clientName} USDC ${usdcUnits} units < ${receiveUnits} units to lock`)
-      if (Number(pre[clientName].evm.eth) < Number(LOCK_GAS_EST)) short.push(`${clientName} has ${pre[clientName].evm.eth} ETH < ${LOCK_GAS_EST} for approve+lock`)
-      if (Number(pre[solverName].evm.eth) < Number(CLAIM_GAS_EST)) short.push(`${solverName} has ${pre[solverName].evm.eth} ETH < ${CLAIM_GAS_EST} to claim`)
-    }
+
+    // The float of THIS round is the float the plan leaves behind, not the
+    // float of today: a claim two rounds ago is what funds the covenant now.
+    const projected = project({
+      plan: plan.slice(0, round),
+      start: Object.fromEntries(agentNames.map((n) => [n, {
+        identity: AGENTS[n].arkadeIdentity,
+        clientView: pre[n].arkade.clientView?.coins ?? [],
+        solverView: pre[n].arkade.solverView?.coins ?? [],
+        usdc: Number(pre[n].evm.usdcUnits),
+        eth: Number(pre[n].evm.eth),
+      }])),
+      gas: { lock: lockGasEst, claim: claimGasEst },
+      ups, sendSats: SEND_SATS, unitsMarginBps: USDC_MARGIN_BPS,
+    })
+    const thisRound = projected.rows[round - 1]
+    const short = thisRound ? thisRound.short.slice() : ['the plan has no projection for this round']
+    record.projectedBalances = thisRound?.after ?? null
+    record.projectedShortfall = short
     if (short.length) { await stopRound(`float: ${short.join('; ')}`); break }
 
     // The fixed clients refuse without a configured minimum output. Set both
@@ -326,6 +337,18 @@ const main = async () => {
       : { NURI_MIN_SATS: String(floor(expectedCovenantSats)), NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE: '1' }
     record.clientEnv = env
     const amount = dir === 'send' ? SEND_SATS : receiveUnits.toString()
+
+    // DRY_RUN=1 stops here: the preflight has run, nothing is signed or sent.
+    if (process.env.DRY_RUN === '1') {
+      record.status = 'dry-run'
+      record.wouldRun = {
+        script: `${SOLVER_DIR}/${wiring.clientScripts[dir]}`, argument: amount,
+        solverUrl: AGENTS[solverName].url, env,
+      }
+      summary.rounds.push(record)
+      say(`round ${round} (dry run): ${wiring.clientScripts[dir]} ${amount} as ${clientName}, solver ${solverName}`)
+      continue
+    }
 
     // ---- watch the note: the quote terms, before the round is committed ---
     let note = null

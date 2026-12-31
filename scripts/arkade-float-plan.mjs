@@ -19,6 +19,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { ethers } from '/root/nuri-p2p/node_modules/ethers/lib.esm/index.js'
+import { spend, CYCLE } from './arkade-float-model.mjs'
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const WIRING_FILE = process.env.AGENTS_FILE ?? `${REPO}/scripts/arkade-agents.json`
@@ -52,54 +53,12 @@ const coinsOf = (dbPath) => {
 const clientDb = (a) => `${LIVE}/swaps/arkade-${a.arkadeIdentity}.sqlite`
 const solverDb = (a) => `${a.solverStorage}/ark.sqlite`
 
-// The SDK's spend rule. Returns null when the spend cannot be made without
-// leaving an unspendable change.
-const spend = (coins, amount) => {
-  const order = [...coins].sort((x, y) => {
-    const ex = x.expiresAt ?? '9999'
-    const ey = y.expiresAt ?? '9999'
-    if (ex !== ey) return ex < ey ? -1 : 1
-    return y.value - x.value
-  })
-  const picked = []
-  let total = 0
-  while (total < amount) {
-    const next = order.find((c) => !picked.includes(c))
-    if (!next) return null
-    picked.push(next)
-    total += next.value
-  }
-  let change = total - amount
-  if (change > 0 && change < DUST_SATS) {
-    // One more coin may push the change over the dust line.
-    const next = order.find((c) => !picked.includes(c))
-    if (!next) return null
-    picked.push(next)
-    total += next.value
-    change = total - amount
-    if (change > 0 && change < DUST_SATS) return null
-  }
-  // The change comes back as a new coin of the same identity.
-  const earliest = picked.map((c) => c.expiresAt ?? '9999').sort()[0]
-  const remaining = order.filter((c) => !picked.includes(c))
-  if (change > 0) remaining.push({ value: change, expiresAt: earliest === '9999' ? null : earliest })
-  return { remaining, change }
-}
-
 const usdPerBtc = async () => {
   const res = await fetch('https://api.coinbase.com/v2/prices/BTC-USD/spot', { signal: AbortSignal.timeout(15000) })
   const j = await res.json()
   return Number(j?.data?.amount)
 }
 
-// The balanced plan: a four round cycle that leaves every balance where it
-// started. Both directions, both agents as the RFQ client twice per cycle.
-const CYCLE = [
-  { dir: 'send', client: 'alice' },
-  { dir: 'receive', client: 'bob' },
-  { dir: 'send', client: 'bob' },
-  { dir: 'receive', client: 'alice' },
-]
 // The plan that was inherited with the first driver: odd rounds are BTC ->
 // USDC with alice as the client, even rounds are USDC -> BTC with bob as the
 // client. It is kept here to show what it costs against the same float.

@@ -1,0 +1,58 @@
+{
+ "round": 3,
+ "direction": "send",
+ "client": "bob",
+ "solver": "alice",
+ "status": "dry-run",
+ "preflight": {
+  "priceUnitsPerSat": 494.4375,
+  "sendSats": 330,
+  "expectedUsdcUnits": 163164,
+  "receiveUnits": "163165",
+  "expectedCovenantSats": 330,
+  "usdcMarginBps": 200,
+  "baseFeePerGas": 6986831,
+  "lockGasEstEth": 0.000002730837830505,
+  "claimGasEstEth": 0.000001147964280624
+ },
+ "balancesBefore": {
+  "alice": {
+   "evmEth": "0.00225171341109412",
+   "evmUsdcUnits": "2795",
+   "arkadeClientViewSats": "0[object Object][object Object]",
+   "arkadeSolverViewSats": "0[object Object][object Object]"
+  },
+  "bob": {
+   "evmEth": "0.000608144326338348",
+   "evmUsdcUnits": "976331",
+   "arkadeClientViewSats": 0,
+   "arkadeSolverViewSats": 0
+  }
+ },
+ "projectedBalances": {
+  "client": {
+   "clientView": 0,
+   "solverView": 330,
+   "usdc": 813166,
+   "eth": 0.0006015346863967139
+  },
+  "solver": {
+   "clientView": 2691,
+   "solverView": 3021,
+   "usdc": 165960,
+   "eth": 0.002246686644702367
+  }
+ },
+ "projectedShortfall": [],
+ "clientEnv": {
+  "NURI_MIN_USDC_UNITS": "161532"
+ },
+ "wouldRun": {
+  "script": "/root/arkade-solver/nuri-swap.mjs",
+  "argument": 330,
+  "solverUrl": "http://127.0.0.1:8899",
+  "env": {
+   "NURI_MIN_USDC_UNITS": "161532"
+  }
+ }
+}

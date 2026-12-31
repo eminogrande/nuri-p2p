@@ -76,9 +76,11 @@ On this float that plan **drains both rails in one direction only**:
 
 Bob's USDC leaves in **every** round and never comes back; the `client`
 identity's sats leave in every round and only half of them come back. The
-arithmetic: bob would need 10 x 162,905 = 1,629,050 units and has 976,331, so
-the inherited plan runs **5 rounds with no top-up** and needs **652,724 USDC
-units** on `0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa` for ten. The `client`
+arithmetic: bob would need 10 x 162,9xx = about 1,629,000 units and has 976,331,
+so the inherited plan runs **5 rounds with no top-up** and needs **about 653,000
+USDC units** on `0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa` for ten. The
+number moves with the price: it is `10 x 330 x price / 100 - 976,331` units.
+The `client`
 identity would end on 1,371 sats, so **no sats top-up** is needed; ETH is
 ample either way.
 
@@ -97,8 +99,10 @@ where it started, so the tenth round is exactly as affordable as the first.
 
 **Rounds reachable with no top-up: 10 of 10 on this plan.** The minimum top-up
 for ten rounds is **0 USDC units, 0 sats and 0 ETH**: the float already covers
-it. The ending balances would be alice 328,394 USDC units + 2,691 sats and bob
-650,732 USDC units + 330 sats, with 0.00225 and 0.00060 ETH left.
+it. The ending balances would be alice about 328,900 USDC units + 2,691 sats
+and bob about 650,200 USDC units + 330 sats, with 0.00225 and 0.00060 ETH
+left. (`scripts/arkade-float-plan.mjs` prints the exact numbers at the price of
+the moment.)
 
 Two rounds per direction in each cycle, so over ten rounds: five BTC -> USDC
 rounds and five USDC -> BTC rounds, and each agent is the RFQ client five times
@@ -131,8 +135,11 @@ clients. Against the pre-fix clients it is not, and must not be used with them.
 * **Float gate before anything moves.** Each round checks the Arkade sats of
   the identity that has to fund the covenant (the client in a send round, the
   solver in a receive round), the USDC units of the address that has to lock,
-  and the ETH of both addresses. A shortfall stops the run before a single
-  signature.
+  and the ETH of both addresses. The check is against the float the *plan*
+  leaves behind, not only today's balance: the claim of two rounds ago is what
+  funds the covenant now. A shortfall stops the run before a single signature.
+  `scripts/arkade-float-model.mjs` holds that arithmetic, shared with the float
+  plan.
 * **The fixed clients' guards are set explicitly.** `NURI_MIN_USDC_UNITS` for
   BTC -> USDC, `NURI_MIN_SATS` for USDC -> BTC, both derived from the live
   price with a 1% tolerance (`NURI_MIN_TOLERANCE_BPS`), and
@@ -219,6 +226,13 @@ moment.
 ```
 cd /root/nuri-p2p
 ROUNDS=10 node scripts/arkade-roundtrip.mjs
+```
+
+Add `DRY_RUN=1` first: the preflight then runs for every round and nothing is
+signed or sent, so the plan and the float can be checked before a sat moves.
+
+```
+DRY_RUN=1 ROUNDS=10 node scripts/arkade-roundtrip.mjs
 ```
 
 Useful environment: `ROUNDS`, `START_ROUND`, `SEND_SATS`, `RECEIVE_UNITS`,
