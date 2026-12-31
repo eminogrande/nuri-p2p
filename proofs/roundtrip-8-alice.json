@@ -13,8 +13,8 @@
   "usdcMarginBps": 200,
   "receivePadBps": 150,
   "baseFeePerGas": 5000000,
-  "lockGasEstEth": 0.000001954275,
-  "claimGasEstEth": 8.2152e-7
+  "lockGasEstEth": 1.954275e-06,
+  "claimGasEstEth": 8.2152e-07
  },
  "balancesBefore": {
   "alice": {
@@ -86,5 +86,18 @@
    "contract": "0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B",
    "note": "the lock is live in the v6 contract; it stays until the timelock lets it be refunded, or until the owner authorises a recovery"
   }
+ },
+ "recovery": {
+  "what": "the stranded v6 lock from this round was refunded after its timelock passed",
+  "refundTx": "0xd36e18a41ec375292b1cba74e7109c9c1ac69e6662076d2efc49ce539fe195e4",
+  "refundBlock": 77851891,
+  "status": 1,
+  "gasUsed": 49041,
+  "recoveredUnits": "164337",
+  "recoveredUsdc": 0.164337,
+  "contractUsdcAfter": "0",
+  "lockLiveAfter": false,
+  "cause": "the window check refused a Base tip that was a few milliseconds ahead of our clock; that tolerance was fixed in PR #18 and this lock was the only one left behind",
+  "at": "2026-12-31T23:47:00Z"
  }
 }
