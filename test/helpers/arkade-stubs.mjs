@@ -13,7 +13,7 @@ const now = phase ? 1798660221 : Math.floor(Date.now() / 1000), height = phase ?
 let approved = false, funded = process.argv.includes("--resume"), claimed = false, elapsed = 0, reads = 0;
 const receive = process.argv[1].endsWith("arkade-receive.mjs");
 const succeeds = ["complete", "mapping-latest", "phase", "interrupted", "send-lag", "override-config",
-  "nonce-zero", "nonce-mixed"].includes(TEST_SCENARIO);
+  "nonce-zero", "nonce-mixed", "bitcoin-at", "bitcoin-above"].includes(TEST_SCENARIO);
 // Keep real timers while the signed relay exchange is in flight.
 function simulateClock() {
   Date.now = () => (now + elapsed) * 1000;
@@ -50,7 +50,14 @@ const savedNote = () => {
 };
 const event = name => { savedNote(); console.log("WALLET", name, "saved"); };
 export const readFileSync = path => path.endsWith("keys.json") ? "{}" : fs.readFileSync(path, "utf8");
-export const mkdirSync = () => {}, writeFileSync = () => {};
+export const mkdirSync = () => {};
+export function writeFileSync(path, data) {
+  if (path.includes("/proofs/arkade-receive-")) {
+    const proof = JSON.parse(data);
+    if ("preimage" in proof || data.includes(savedNote().preimage)) externalError();
+    console.log("proof finality", JSON.stringify(proof.arkadeFinality));
+  }
+}
 let identity;
 if (process.env.TEST_OPEN) {
   const { getPublicKey, generateSecretKey } = await import("nostr-tools/pure");
@@ -72,6 +79,7 @@ export async function findLockups() {
   if (claimed) return [];
   externalError();
 }
+const commitment = "44".repeat(32), blockHash = "55".repeat(32);
 let lastRead;
 function payoutPage(url) {
   const q = url.searchParams;
@@ -88,9 +96,15 @@ function payoutPage(url) {
   }
   const page = { current: 1, total: 1, next: 1 };
   const coin = { outpoint: { txid: key, vout: 7 }, amount: "350", script, isSpent: false, isSwept: false,
-    isUnrolled: false, spentBy: "", isPreconfirmed: true, commitmentTxids: [],
-    createdAt: String(now), expiresAt: String(now + 999) };
+    isUnrolled: false, spentBy: "", isPreconfirmed: true, depth: 16, commitmentTxids: [commitment],
+    createdAt: String(now), expiresAt: String(now + 2000) };
   const final = lastRead === elapsed;
+  if (TEST_SCENARIO.startsWith("bitcoin-") && TEST_SCENARIO !== "bitcoin-preconfirmed") {
+    coin.depth = 0;
+    coin.isPreconfirmed = false;
+    if (final && TEST_SCENARIO === "bitcoin-changed") coin.commitmentTxids = ["66".repeat(32)];
+    if (final && TEST_SCENARIO === "bitcoin-downgrade") Object.assign(coin, { depth: 1, isPreconfirmed: true });
+  }
   if (final) console.log("final payout read");
   if (final || TEST_SCENARIO.startsWith("early-")) {
     const scenario = TEST_SCENARIO.replace(/^early-/, "");
@@ -120,7 +134,8 @@ function payoutPage(url) {
 }
 export const openContext = async () => ({
   identity: { xOnlyPublicKey: () => getBytes("0x" + (identity?.pubkey ?? key)) }, unilateralDelays: {},
-  wallet: { indexerProvider: { serverUrl: "https://indexer.invalid/" }, arkServerPublicKey: getBytes("0x" + key), getAddress: () => "local", getBalance: () => ({ available: 500 }),
+  wallet: { indexerProvider: { serverUrl: "https://indexer.invalid/" }, onchainProvider: { baseUrl: "https://bitcoin.invalid/api" },
+    arkServerPublicKey: getBytes("0x" + key), getAddress: () => "local", getBalance: () => ({ available: 500 }),
     send({ address, amount }) {
       if (address !== savedNote().covenantAddress || amount !== 500) externalError();
       event("fund"); funded = true; return "test-id";
@@ -137,6 +152,31 @@ export const scriptHashFromPaymentHash = () => new Uint8Array(20);
 export const evmSendRequest = x => x, evmReceiveRequest = x => ({ ...x, evmAmount: String(x.evmAmount), profile: { evm_refund_address: signer } });
 export const readEvmReceiveQuote = x => x;
 globalThis.fetch = async (target, { body }) => {
+  if (target instanceof URL && target.href === `https://indexer.invalid/v1/indexer/vtxo/${key}/7/chain`) {
+    const expiresAt = String(now + 2000);
+    return Response.json({ page: null, nextPageToken: "", chain: [
+      { txid: key, type: "INDEXER_CHAINED_TX_TYPE_TREE", expiresAt, spends: [commitment] },
+      { txid: commitment, type: "INDEXER_CHAINED_TX_TYPE_COMMITMENT", expiresAt, spends: [] },
+    ] });
+  }
+  if (target instanceof URL && target.hostname === "bitcoin.invalid") {
+    if (target.pathname === `/api/tx/${commitment}/status`) {
+      // The at-threshold case first sees a mempool tx, then one block, then two.
+      if (TEST_SCENARIO === "bitcoin-zero" || (TEST_SCENARIO === "bitcoin-at" && elapsed === 60))
+        return Response.json({ confirmed: false });
+      return Response.json({ confirmed: true, block_height: 100, block_hash: blockHash });
+    }
+    if (target.pathname === "/api/block-height/100") {
+      if (TEST_SCENARIO === "bitcoin-stale") elapsed += 6;
+      return new Response(blockHash);
+    }
+    if (target.pathname === "/api/blocks/tip/height") {
+      const tip = TEST_SCENARIO === "bitcoin-above" ? 102 :
+        TEST_SCENARIO === "bitcoin-below" || (TEST_SCENARIO === "bitcoin-at" && elapsed < 70) ? 100 : 101;
+      return new Response(String(tip));
+    }
+    externalError();
+  }
   if (target instanceof URL && target.hostname === "indexer.invalid")
     return payoutPage(target);
   const r = JSON.parse(body);

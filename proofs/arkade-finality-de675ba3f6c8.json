@@ -1,0 +1,267 @@
+{
+  "what": "Read-only mainnet lookup of historical, spent outputs. The Bitcoin confirmation count belongs only to the earlier batch leaf's commitment.",
+  "swapProof": "arkade-receive-de675ba3f6c8.json",
+  "covenant": {
+    "txid": "3e13d2176162f4a8ffda8f0deb16a39330bb2098209a068a648906fb3c4f4e3b",
+    "vout": 0,
+    "isPreconfirmed": true,
+    "arkadeChainDepth": 7,
+    "bitcoinConfirmations": null
+  },
+  "batchLeafControl": {
+    "txid": "b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1",
+    "vout": 0,
+    "isPreconfirmed": false,
+    "arkadeChainDepth": 0,
+    "waived": false,
+    "commitmentTxid": "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829",
+    "blockHeight": 982311,
+    "blockHash": "000000000000000000015e55138a40abff33aa4bf95a2a0f41ddc88d96fe5c14",
+    "tipHeight": 982532,
+    "bitcoinConfirmations": 222,
+    "minBitcoinConfirmations": 1
+  },
+  "method": "GET",
+  "responses": [
+    {
+      "url": "https://arkade.computer/v1/indexer/vtxos?scripts=5120fdc850a960dfa3d41c7fda3898549c8c9ebe618d3cb406c866fb6e83f94cb670&page.index=1&page.size=2",
+      "date": "Thu, 31 Dec 2026 23:31:31 GMT",
+      "status": 200,
+      "body": {
+        "vtxos": [
+          {
+            "outpoint": {
+              "txid": "3e13d2176162f4a8ffda8f0deb16a39330bb2098209a068a648906fb3c4f4e3b",
+              "vout": 0
+            },
+            "createdAt": "1798660497",
+            "expiresAt": "1801228472",
+            "amount": "351",
+            "script": "5120fdc850a960dfa3d41c7fda3898549c8c9ebe618d3cb406c866fb6e83f94cb670",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "7feddd684248b22a3bb42cdb1b423b0d2313faf520698313938178bd296e7f21",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "65d4dd627538ae2590f0179cf64311116832da2fb9f3c753475e7234175543f3",
+            "assets": [],
+            "depth": 7
+          }
+        ],
+        "page": {
+          "current": 1,
+          "next": 1,
+          "total": 1
+        }
+      }
+    },
+    {
+      "url": "https://arkade.computer/v1/indexer/vtxos?outpoints=3e13d2176162f4a8ffda8f0deb16a39330bb2098209a068a648906fb3c4f4e3b%3A0&page.index=1&page.size=2",
+      "date": "Thu, 31 Dec 2026 23:31:53 GMT",
+      "status": 200,
+      "body": {
+        "vtxos": [
+          {
+            "outpoint": {
+              "txid": "3e13d2176162f4a8ffda8f0deb16a39330bb2098209a068a648906fb3c4f4e3b",
+              "vout": 0
+            },
+            "createdAt": "1798660497",
+            "expiresAt": "1801228472",
+            "amount": "351",
+            "script": "5120fdc850a960dfa3d41c7fda3898549c8c9ebe618d3cb406c866fb6e83f94cb670",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "7feddd684248b22a3bb42cdb1b423b0d2313faf520698313938178bd296e7f21",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "65d4dd627538ae2590f0179cf64311116832da2fb9f3c753475e7234175543f3",
+            "assets": [],
+            "depth": 7
+          }
+        ],
+        "page": {
+          "current": 1,
+          "next": 1,
+          "total": 1
+        }
+      }
+    },
+    {
+      "url": "https://mempool.arkade.sh/api/tx/3e13d2176162f4a8ffda8f0deb16a39330bb2098209a068a648906fb3c4f4e3b/status",
+      "date": "Thu, 31 Dec 2026 23:31:54 GMT",
+      "status": 404,
+      "body": {
+        "error": "No such mempool or blockchain transaction"
+      }
+    },
+    {
+      "url": "https://arkade.computer/v1/indexer/commitmentTx/f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829",
+      "date": "Thu, 31 Dec 2026 23:31:54 GMT",
+      "status": 200,
+      "body": {
+        "startedAt": "1798636201",
+        "endedAt": "1798636216",
+        "batches": {
+          "0": {
+            "totalOutputAmount": "3600",
+            "totalOutputVtxos": 1,
+            "expiresAt": "1801228472",
+            "swept": false
+          }
+        },
+        "totalInputAmount": "0",
+        "totalInputVtxos": 0,
+        "totalOutputAmount": "3600",
+        "totalOutputVtxos": 1
+      }
+    },
+    {
+      "url": "https://arkade.computer/v1/indexer/vtxos?outpoints=b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1%3A0&page.index=1&page.size=2",
+      "date": "Thu, 31 Dec 2026 23:32:09 GMT",
+      "status": 200,
+      "body": {
+        "vtxos": [
+          {
+            "outpoint": {
+              "txid": "b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1",
+              "vout": 0
+            },
+            "createdAt": "1798636216",
+            "expiresAt": "1801228472",
+            "amount": "3600",
+            "script": "5120db69f08b5868d326f6f2796e8bfed2b0190e9023514c300658ae1d44777c3a40",
+            "isPreconfirmed": false,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "dd7f5fb3f5700240c9b31c02da9a117a2fd2e12acfca4b0fa0e710986432299f",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "d822c940803dfde233eb77852006dfca477304bb388ec219c3cbe2cf355c96a0",
+            "assets": [],
+            "depth": 0
+          }
+        ],
+        "page": {
+          "current": 1,
+          "next": 1,
+          "total": 1
+        }
+      }
+    },
+    {
+      "url": "https://arkade.computer/v1/indexer/batch/f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829/0/tree/leaves?page.index=1&page.size=2",
+      "date": "Thu, 31 Dec 2026 23:32:09 GMT",
+      "status": 200,
+      "body": {
+        "leaves": [
+          {
+            "txid": "b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1",
+            "vout": 0
+          }
+        ],
+        "page": {
+          "current": 1,
+          "next": 1,
+          "total": 1
+        }
+      }
+    },
+    {
+      "url": "https://arkade.computer/v1/indexer/vtxos?scripts=5120ae965c18a2a00497eb8997ab1b5384c5715f24c3c3e6b4abb1e146fbccc9f004&page.index=1&page.size=2",
+      "date": "Thu, 31 Dec 2026 23:31:31 GMT",
+      "status": 200,
+      "body": {
+        "vtxos": [
+          {
+            "outpoint": {
+              "txid": "a8a14c78c53de252cb66fde4721541f2f06fbd05446592fd7e63a37edf893cfd",
+              "vout": 0
+            },
+            "createdAt": "1798758977",
+            "expiresAt": "1801228472",
+            "amount": "334",
+            "script": "5120ae965c18a2a00497eb8997ab1b5384c5715f24c3c3e6b4abb1e146fbccc9f004",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "1abfcaee8acd114cc15d4289876d3f9f49cbd0e4527a08b9fa08a791b572a8be",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "319ffe0e20ece370a87c3dee6a0c3dfbe4336afe89ee866e74fc9064c32698bb",
+            "assets": [],
+            "depth": 16
+          }
+        ],
+        "page": {
+          "current": 1,
+          "next": 1,
+          "total": 1
+        }
+      }
+    },
+    {
+      "url": "https://arkade.computer/v1/indexer/vtxo/b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1/0/chain",
+      "date": "Thu, 31 Dec 2026 23:35:42 GMT",
+      "status": 200,
+      "body": {
+        "chain": [
+          {
+            "txid": "b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1",
+            "expiresAt": "1801228472",
+            "type": "INDEXER_CHAINED_TX_TYPE_TREE",
+            "spends": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ]
+          },
+          {
+            "txid": "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829",
+            "expiresAt": "1801228472",
+            "type": "INDEXER_CHAINED_TX_TYPE_COMMITMENT",
+            "spends": []
+          }
+        ],
+        "page": null,
+        "authToken": "",
+        "nextPageToken": ""
+      }
+    },
+    {
+      "url": "https://mempool.arkade.sh/api/tx/f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829/status",
+      "date": "Thu, 31 Dec 2026 23:35:43 GMT",
+      "status": 200,
+      "body": {
+        "confirmed": true,
+        "block_height": 982311,
+        "block_hash": "000000000000000000015e55138a40abff33aa4bf95a2a0f41ddc88d96fe5c14",
+        "block_time": 1798636551
+      }
+    },
+    {
+      "url": "https://mempool.arkade.sh/api/block-height/982311",
+      "date": "Thu, 31 Dec 2026 23:35:43 GMT",
+      "status": 200,
+      "body": "000000000000000000015e55138a40abff33aa4bf95a2a0f41ddc88d96fe5c14"
+    },
+    {
+      "url": "https://mempool.arkade.sh/api/blocks/tip/height",
+      "date": "Thu, 31 Dec 2026 23:35:44 GMT",
+      "status": 200,
+      "body": "982532"
+    }
+  ]
+}

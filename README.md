@@ -18,8 +18,9 @@ The [direct run history](docs/roundtrip-run.md#mainnet-evidence) also covers thr
 older refunds and a later lock from round 8 that still needed recovery at the last check.
 Public matching and operation at scale remain unproven.
 
-> **Keep live use to small, private tests.** Receive can accept preconfirmed Arkade BTC
-> without independent Bitcoin L1 depth. The open flow requires explicit acceptance.
+> **Keep live use to small, private tests.** Receive requires an explicit
+> [Bitcoin confirmation policy](docs/arkade-swap.md#client-checks-and-limits).
+> The pinned solver pays offchain. Its payouts require a waiver of Bitcoin settlement.
 > Use `--open` alone to check an executable quote without funding. Direct commands can spend immediately.
 
 | Round and proof | Client → solver | Client gives | Client receives |
@@ -65,11 +66,13 @@ A new invocation requests a new quote.
 
 With both agents set up on one host, rehearse a full cycle. The driver alternates
 directions and rotates the client role so both agents trade both ways. Save previous
-round records first. A failed dry run can overwrite them.
+round records first. A failed dry run can overwrite them. This rehearsal models
+the pinned solver's preconfirmed payouts. The waiver applies to this dry run only.
 
 ```bash
 cd /root/nuri-p2p
-AGENTS_FILE="$PWD/swaps/agents.json" DRY_RUN=1 START_ROUND=1 ROUNDS=4 node scripts/arkade-roundtrip.mjs
+AGENTS_FILE="$PWD/swaps/agents.json" NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1 \
+  DRY_RUN=1 START_ROUND=1 ROUNDS=4 node scripts/arkade-roundtrip.mjs
 ```
 
 Look for four `(dry run)` lines. Insufficient balances stop the plan. Follow the
@@ -133,8 +136,9 @@ Clients require `version() == 6` and the pinned runtime Keccak-256 hash
 The [local Solidity build targets v3](docs/reviews/audit-boltz-v6.md).
 
 - **Arkade** relies on hosted services. Both sides share the solver's covenant builder.
-  The raw receive client requires an opt-in to accept spendability and age alone. The direct wrappers set it automatically. Open receive requires the operator's opt-in.
-  A [preconfirmed output](https://docs.arkadeos.com/wallets/advanced/settlement) can qualify without independent Bitcoin L1 finality.
+  For batch-funded payouts receive checks [Bitcoin depth](docs/arkade-swap.md#bitcoin-depth-on-receive).
+  Direct and open receive both require explicit consent to accept a
+  [preconfirmed output](https://docs.arkadeos.com/wallets/advanced/settlement) without Bitcoin finality.
 - **Price** comes from the solver operator's feed. A quote does not guarantee inventory.
 - **Capacity** is 1,000 sats per solver (`maxExposedSats` in the examples). Three open
   330-sat quotes can tie up 990 sats for about 15 minutes. Completed swaps may

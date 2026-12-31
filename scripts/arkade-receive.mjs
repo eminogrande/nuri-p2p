@@ -17,7 +17,8 @@ import { parseArkadeJson } from '/root/nuri-p2p/src/arkade-quote.mjs'
 
 import {
   V6, USDC, POLLS, POLL_SECONDS, baseBlock, checkCovenantInputs, checkSwap, checkWindows, locked, observePayout,
-  fetchQuote, payoutFromPage, provenLock, readNonce, refuse as fail, safeMessage, saveNote, units,
+  arkadeFinalityPolicy, fetchQuote, payoutFromPage, provenLock, readArkadeFinality, readNonce,
+  refuse as fail, safeMessage, saveNote, units,
 } from '/root/nuri-p2p/src/arkade-safety.mjs'
 
 // --open stops after the funding checks. Only --open --fund can spend a selected bid.
@@ -42,8 +43,11 @@ say('agent', AGENT, '| arkade identity', agent.role, '| evm key', agent.evmKey)
 async function main() {
   if (FUND && (!OPEN || process.env.QUOTE_ONLY === '1')) fail('--fund requires --open without QUOTE_ONLY')
   if (OPEN && process.argv.includes('--resume')) fail('resume uses the original note, not a new auction')
-  if (process.env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE !== '1')
-    fail('receive requires NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1 (Arkade confirmation depth unavailable)')
+  const policy = arkadeFinalityPolicy(process.env)
+  if (policy.allowPreconfirmed)
+    say('WARNING: NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1 waives Bitcoin settlement and confirmations for a preconfirmed Arkade payout. Spendability and age checks still apply.')
+  else
+    say('Requiring', policy.minBitcoinConfirmations, 'Bitcoin confirmations of the Arkade batch. The pinned offchain solver cannot satisfy this requirement.')
   const UNITS = units(process.argv[2] ?? '160000')
   const provider = new ethers.JsonRpcProvider(process.env.BASE_RPC ?? 'https://base-rpc.publicnode.com', 8453,
     { staticNetwork: true, cacheTimeout: -1, batchMaxCount: 1 })
@@ -173,7 +177,7 @@ async function main() {
   if (lr.status !== 1 || !await locked(provider, key)) fail('lock unconfirmed')
   say('locked on Base:', lockTx.hash, 'key', key)
 
-  let observed, outputs
+  let observed, outputs, arkadeFinality
   for (let i = 0; i < POLLS.receive; i++) {
     const found = await readPayout()
     const tip = await baseBlock(provider)
@@ -181,16 +185,20 @@ async function main() {
     observed = observePayout(found, note, tip, observed)
     if (observed?.ready) {
       const fresh = await checkSwap(provider, note, 'receive', wallet.address, { funding: false })
-      if (await provenLock(provider, key, fresh.tip, note)) {
+      // Keep the Bitcoin reads inside the existing Base tip freshness bound.
+      const evidence = await provenLock(provider, key, fresh.tip, note) &&
+        await readArkadeFinality(observed.output, policy, ctx.wallet)
+      if (evidence) {
         const current = await readPayout()
         checkWindows(note, 'receive', fresh.tip, Date.now(), false)
         const final = observePayout(current, note, fresh.tip, observed)
         if (!final?.ready) fail('Arkade payout changed')
+        arkadeFinality = { ...evidence, observedAt: new Date().toISOString() }
         outputs = [final.output]
         break
       }
     }
-    if (i % 6 === 0) say('waiting for the funded covenant and observation window...', i * POLL_SECONDS, 's')
+    if (i % 6 === 0) say('waiting for the funded covenant, observation window and finality policy...', i * POLL_SECONDS, 's')
     await sleep(POLL_SECONDS * 1000)
   }
   if (!outputs) fail('payout unproven, retain the note')
@@ -212,7 +220,7 @@ async function main() {
   writeFileSync(`/root/nuri-p2p/proofs/arkade-receive-${paymentHash.slice(0, 12)}.json`, JSON.stringify({
     what: 'one real Arkade <-> EVM swap, USDC on Base -> arkade:BTC, both legs driven as one swap',
     agent: AGENT, openRfq, rfqId, paymentHash, evmLockTx: lockTx.hash, evmLockBlock: lr.blockNumber, evmSwapKey: key,
-    evmAmount: quote.from_amount, sats: quote.to_amount, covenantAddress: address, arkadeClaimTx: claimTxid,
+    evmAmount: quote.from_amount, sats: quote.to_amount, covenantAddress: address, arkadeFinality, arkadeClaimTx: claimTxid,
     note: 'no preimage here; the recovery note in swaps/ holds it', at: new Date().toISOString(),
   }, null, 1))
   say('proof written')

@@ -4,7 +4,7 @@ For signed bids, [ranking and eligibility](open-rfq.md#what-the-clients-check)
 and the two-agent `--open` test, see [open requests](open-rfq.md).
 For a fresh solver, follow [Carol's setup](stranger-guide.md#join-as-a-new-solver-on-an-existing-host)
 and the [third solver drill](#third-solver-drill).
-The HTTP examples below have different defaults for minimums and receive consent.
+Both flows require an explicit [receive policy](arkade-swap.md#client-checks-and-limits).
 
 ## Mainnet evidence
 
@@ -348,7 +348,7 @@ DRY_RUN=1 START_ROUND=1 ROUNDS=1 node scripts/arkade-roundtrip.mjs
 ```
 
 ```bash
-DRY_RUN=1 START_ROUND=1 ROUNDS=4 node scripts/arkade-roundtrip.mjs
+NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1 DRY_RUN=1 START_ROUND=1 ROUNDS=4 node scripts/arkade-roundtrip.mjs
 ```
 
 Require one `(dry run)` line per requested round, `"firstFailure": null` in the summary
@@ -368,9 +368,8 @@ A dry run makes no RFQ, spawns no client and checks neither the daemons nor actu
   funding. **It cannot prevent a stranded lock.**
 - The driver derives the client's minimum from its own estimate with 1% tolerance
   (`NURI_MIN_TOLERANCE_BPS=100`). It overrides `NURI_MIN_USDC_UNITS` on send and
-  `NURI_MIN_SATS` on receive. It also sets `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1`
-  on every receive. A preconfirmed payout can pass without Bitcoin L1 depth.
-  Do not use the driver if these defaults exceed the authorized risk.
+  `NURI_MIN_SATS` on receive. It never sets a receive waiver. The four-round dry
+  run above models an operator explicitly accepting preconfirmed payouts.
 
 ## Run one live round at a time
 
@@ -441,10 +440,12 @@ START_ROUND=1 ROUNDS=1 node scripts/arkade-roundtrip.mjs
    repeat the dry check. Stop on any missing or inconsistent evidence.
 
 Continue only if receive is authorized and the solver can fund the exact covenant.
-This command runs round 2 alone.
+This command runs round 2 alone. It explicitly waives Bitcoin settlement and confirmations
+for the pinned solver's preconfirmed payout. **Skip it if you require Bitcoin finality.**
+A strict minimum with this solver could strand the Base lock.
 
 ```bash
-START_ROUND=2 ROUNDS=2 node scripts/arkade-roundtrip.mjs
+NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1 START_ROUND=2 ROUNDS=2 node scripts/arkade-roundtrip.mjs
 ```
 
 `ROUNDS` is the **inclusive last round**. Set both numbers to 3 for round 3, then

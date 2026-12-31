@@ -16,9 +16,8 @@
 //                                            smallest USDC output we accept
 //           NURI_MIN_SATS                     receive direction (USDC -> BTC):
 //                                            the smallest sats output we accept
-//           NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1
-//                                            receive direction only; the fixed
-//                                            client refuses without it
+//           Receive inherits the operator's Bitcoin minimum or explicit
+//           preconfirmation waiver. The wrapper never supplies consent.
 //
 // The minimums are derived from the live price with a tolerance (default 1%),
 // because the quote is the solver's, not ours. Override the tolerance with
@@ -136,7 +135,6 @@ const client = async () => {
     const min = process.env.NURI_MIN_SATS ?? (expected === null ? null : String(floor(expected)))
     if (!min) fail('cannot set NURI_MIN_SATS without the price feed. Set NURI_MIN_SATS=<sats> yourself and re-run.')
     env.NURI_MIN_SATS = String(min)
-    env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE = '1'
     say(`client receive: ${amount} USDC units, expected >= ${expected ?? '?'} sats, refusing below ${min} sats`)
   }
   say(`running ${scriptPath} ${amount} (agent ${agentName}, solver ${solverUrl})`)

@@ -91,8 +91,10 @@ NURI_MIN_SATS=330 NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1 \
 This starts a new auction. To select a specific signer, set `SOLVER_NOSTR_PUBKEY`
 to its 64-character lowercase public key. If that signer does not qualify, the
 client stops. An unpinned request needs no solver address or key. Use separate
-wallets for the two parties. The receive opt-in accepts indexer spendability and
-age, without independent Bitcoin L1 depth.
+wallets for the two parties. The receive example waives Bitcoin settlement and
+confirmations for a preconfirmed payout. The pinned solver funds by offchain
+send. **Do not fund with a [strict Bitcoin minimum](arkade-swap.md#bitcoin-depth-on-receive)
+against that solver.** A preview cannot establish how the covenant will be funded.
 
 ## What the clients check
 
