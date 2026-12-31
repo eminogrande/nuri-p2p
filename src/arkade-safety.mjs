@@ -153,7 +153,26 @@ function baseFees(tip) {
   return { maxFeePerGas: fee * 2n, maxPriorityFeePerGas: fee / 10n };
 }
 
-export function checkWindows(note, direction, tip, nowMs, funding, margin = process.env.NURI_ORDER_MARGIN_SECONDS ?? "7200") {
+// The solver expresses the Arkade deadline in whole seconds. Budget one
+// second for that granularity and quote-to-check drift, never for a shortfall
+// against the operator's chosen minimum. Retain only the scalar per run.
+const QUOTE_DRIFT_SECONDS = 1;
+let solverMargin;
+function defaultMargin(direction) {
+  if (solverMargin === undefined) {
+    let base;
+    try {
+      const path = process.env.SOLVER_CONFIG ?? "/root/arkade-solver/base.config.json";
+      base = JSON.parse(readFileSync(path, "utf8")).rails.evm.base;
+    } catch { refuse("cannot read Base order margin, set SOLVER_CONFIG or NURI_ORDER_MARGIN_SECONDS"); }
+    if (base?.chainId !== CHAIN_ID || !Number.isSafeInteger(base.orderMarginSeconds) ||
+        base.orderMarginSeconds <= QUOTE_DRIFT_SECONDS) refuse("invalid Base solver margin");
+    solverMargin = base.orderMarginSeconds;
+  }
+  return String(direction === "receive" ? solverMargin - QUOTE_DRIFT_SECONDS : solverMargin);
+}
+
+export function checkWindows(note, direction, tip, nowMs, funding, margin = process.env.NURI_ORDER_MARGIN_SECONDS ?? defaultMargin(direction)) {
   const { depth, age } = observationPolicy(note);
   const gap = Number(units(margin));
   if (!Number.isSafeInteger(gap * 1000)) refuse("invalid order margin");
@@ -167,21 +186,19 @@ export function checkWindows(note, direction, tip, nowMs, funding, margin = proc
   const earlyMs = tip.timestampMs + blocks * 200;
   const lateMs = nowMs + blocks * 250;
   const send = direction === "send";
-  // The solver uses whole seconds. Allow strictly less than 1 s of receive
-  // rounding at both gates. Keep the full slow-bound margin on send.
   const separationMs = send ? ark * 1000 - lateMs : earlyMs - ark * 1000;
-  if (send ? separationMs < gap * 1000 : separationMs <= gap * 1000 - 1000)
-    refuse("insufficient refund ordering margin");
+  if (separationMs < gap * 1000) refuse("insufficient refund ordering margin");
   // Receive waits for the solver to observe Base, then observes the Arkade
   // payout. Send can start observing Base as soon as the solver locks.
-  const period = Math.max(Math.ceil((depth - 1) / 4), age) + 60;
-  const observe = (send ? 1 : 2) * period;
-  if (funding && observe > (POLLS[direction] - 1) * POLL_SECONDS)
+  // Keep the whole-second ceiling per observation before adding drift.
+  const periodMs = Math.max(Math.ceil((depth - 1) / 4), age) * 1000 + 60_000;
+  const reserveMs = (send ? 1 : 2) * periodMs + QUOTE_DRIFT_SECONDS * 1000;
+  if (funding && reserveMs > (POLLS[direction] - 1) * POLL_SECONDS * 1000)
     refuse("observation exceeds the polling window");
-  if (funding && (!Number.isSafeInteger(note.validUntil) || note.validUntil * 1000 <= nowMs + observe * 1000))
+  if (funding && (!Number.isSafeInteger(note.validUntil) || note.validUntil * 1000 <= nowMs + reserveMs))
     refuse("quote expires before funding can be observed");
-  const required = 1800 + (funding ? observe : 0);
-  if ((send ? earlyMs : ark * 1000) - nowMs < required * 1000) refuse("insufficient claim window");
+  const requiredMs = 1_800_000 + (funding ? reserveMs : 0);
+  if ((send ? earlyMs : ark * 1000) - nowMs < requiredMs) refuse("insufficient claim window");
 }
 
 export async function checkSwap(provider, note, direction, signer, { funding = true, minimum } = {}) {
@@ -234,25 +251,41 @@ export function observedSince(first, tip, note) {
   return tip.number - first.number + 1 >= depth && tip.timestampMs - first.timestampMs >= age * 1000;
 }
 
-// Inspect the SDK's VirtualCoin before the solver reader strips its script
-// and spend state. The off-chain opt-in waives confirmation depth only.
-export function observePayout(found, note, tip, previous) {
-  if (found.length === 0) return null;
-  const [output] = found;
-  const expiry = output.expiresAt?.getTime();
-  if (found.length !== 1 || output.value !== sats(note.toAmountSats) ||
-      (output.assets !== undefined && (!Array.isArray(output.assets) || output.assets.length)) ||
-      typeof output.script !== "string" || output.script !== note.pkScript ||
-      output.isSpent !== false || output.isSwept !== false || output.isUnrolled !== false ||
-      output.spentBy !== "" || output.settledBy ||
-      typeof output.txid !== "string" || !/^[0-9a-f]{64}$/.test(output.txid) || /^0+$/.test(output.txid) ||
-      !Number.isSafeInteger(output.vout) || output.vout < 0 || output.vout > 0xffffffff ||
-      !Number.isSafeInteger(expiry) || expiry <= tip.timestampMs + 300_000)
+const txidValid = id => typeof id === "string" && /^[0-9a-f]{64}$/.test(id) && !/^0+$/.test(id);
+const unixSeconds = value => typeof value === "string" && /^[1-9][0-9]{0,9}$/.test(value);
+
+// Inspect the wire JSON before SDK pagination and Number(amount) can lose
+// evidence. We request two rows and accept at most one, so even a valid
+// continuation would mean an ambiguous payout.
+export function payoutFromPage(reply, note) {
+  const { page, vtxos } = reply ?? {};
+  if (!Array.isArray(vtxos) || page?.next !== 0 ||
+      !(page.current === 1 && page.total === 1 ||
+        vtxos.length === 0 && page.total === 0 && (page.current === 0 || page.current === 1)))
+    refuse("incomplete Arkade payout page");
+  if (!vtxos.length) return null;
+  const [coin] = vtxos;
+  const { txid, vout } = coin?.outpoint ?? {};
+  const value = sats(note.toAmountSats);
+  if (vtxos.length !== 1 || !txidValid(txid) || !Number.isSafeInteger(vout) || vout < 0 || vout > 0xffffffff ||
+      coin.amount !== String(value) || typeof coin.script !== "string" || coin.script !== note.pkScript ||
+      coin.isSpent !== false || coin.isSwept !== false || coin.isUnrolled !== false ||
+      typeof coin.isPreconfirmed !== "boolean" || (coin.spentBy !== "" && coin.spentBy !== null) ||
+      [coin.settledBy, coin.arkTxid, coin.arkTxId].some(id => id !== undefined && id !== "") ||
+      !Array.isArray(coin.commitmentTxids) || !coin.commitmentTxids.every(txidValid) ||
+      (coin.assets !== undefined && (!Array.isArray(coin.assets) || coin.assets.length)) ||
+      !unixSeconds(coin.createdAt) || !unixSeconds(coin.expiresAt))
     refuse("ambiguous or unusable Arkade payout");
-  const created = output.createdAt?.getTime();
-  if (!Number.isSafeInteger(created) || created <= 0) refuse("unproven Arkade payout age");
+  return { txid, vout, value, createdAt: new Date(Number(coin.createdAt) * 1000), expiresAt: Number(coin.expiresAt) };
+}
+
+export function observePayout(reply, note, tip, previous) {
+  const output = payoutFromPage(reply, note);
+  if (!output) return null;
+  if (output.expiresAt * 1000 <= tip.timestampMs + 300_000) refuse("unusable Arkade payout expiry");
+  const created = output.createdAt.getTime();
   const id = [output.txid, output.vout, created].join("-");
   const first = previous?.id === id ? previous.first : tip;
   const ready = observedSince(first, tip, note) && tip.timestampMs - created >= observationPolicy(note).age * 1000;
-  return { id, first, ready };
+  return { id, first, ready, output };
 }

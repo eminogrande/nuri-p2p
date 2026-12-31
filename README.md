@@ -63,13 +63,18 @@ Early refunds and wrong-secret claims are refused by the network. Proof: `proofs
 - **Hold new Arkade funding.** [Audit B](docs/reviews/audit-arkade-scripts.md) found three mature
   USDC locks at its snapshot. Recovery remains outstanding. The [wallet review](docs/reviews/evm-wallet-adapter-review.md)
   records a reverse swap with manual intervention. Autonomous receive and refunds remain unverified.
-- **Arkade clients** now require a local output floor, verify the Base v6 deployment and exact key,
-  and check both refund windows and lock history. These changes have offline coverage only.
-  **Receive funding is disabled by default**, including receive rounds in an alternating flow.
-  Setting `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` accepts the indexer's repeated reports of
-  an unspent, unswept output for the exact covenant. The client checks its age and outpoint
-  again before claiming. These reports cannot prove spendability or confirmation depth
-  independently. A depth proof requires a change to the pinned SDK outside this repository.
+- **Arkade receive is off by default. The opt-in deviates from requirement 6.** Only
+  `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` accepts indexer-reported spendability and age
+  without independent Bitcoin or L1 confirmation depth. A preconfirmed payout can qualify.
+  The client checks the exact covenant, unspent and unswept state, spend references, amount,
+  outpoint and age again before claiming. Owner acceptance of this deviation is pending.
+- **Arkade funding checks** require a local output floor, the verified Base v6 deployment,
+  the exact swap key, lock history and usable refund windows. The minimum refund separation
+  is enforced exactly at funding and disclosure. Set `NURI_ORDER_MARGIN_SECONDS` explicitly
+  or use the Base solver's configured margin. Send keeps that full value. Receive subtracts
+  one second for whole-second quote timing when deriving its default (7,199 s from 7,200 s).
+  A higher minimum than the solver can supply blocks approval. A lagging send tip can stop
+  disclosure even after funding.
   [Setup, limits and review commands](docs/arkade-swap.md#client-checks-and-limits).
 - **Public discovery for Arkade: not proven.** Both swaps used a local HTTP RFQ — no Nostr card,
   no relay.

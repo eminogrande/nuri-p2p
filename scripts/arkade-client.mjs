@@ -30,6 +30,12 @@ const NOTE_DIR = '/root/nuri-p2p/swaps'
 const SOLVER_URL = process.env.SOLVER_URL ?? 'http://127.0.0.1:8899'
 const notePath = (note) => `${NOTE_DIR}/arkade-swap-${note.paymentHash.slice(0, 12)}.json`
 
+const claimNonce = async wallet => {
+  const nonce = await wallet.getNonce('pending')
+  if (!Number.isSafeInteger(nonce) || nonce < 0) fail('invalid claim nonce')
+  return nonce
+}
+
 // A fresh run and --resume have exactly the same disclosure gate. Never ask
 // the provider to estimate a claim (the calldata already reveals the secret).
 const claim = async (note, wallet) => {
@@ -40,8 +46,7 @@ const claim = async (note, wallet) => {
   for (let i = 0; i < POLLS.send; i++) {
     if (await locked(provider, note.evmSwapKey)) {
       // Resolve the nonce before the final identity, depth and window checks.
-      const nonce = await wallet.getNonce('pending')
-      if (!Number.isSafeInteger(nonce) || nonce < 0) fail('invalid claim nonce')
+      const nonce = await claimNonce(wallet)
       const { key, tip, data, fees } = await checkSwap(provider, note, 'send', wallet.address, { funding: false })
       // Tip lag at first sighting must not count towards our observation time.
       first ??= { number: tip.number, timestampMs: Date.now() }
@@ -188,6 +193,7 @@ async function main() {
     minConfirmations: p.min_confirmations, minAgeSeconds: p.min_age_seconds,
     keys: { evmClaimKey: 'MAKER_EVM_KEY in swaps/keys.json', arkadeMnemonic: 'client in swaps/arkade.json' },
   }
+  await claimNonce(wallet) // Availability only. The claim always reads a fresh nonce.
   const { key, tip } = await checkSwap(provider, note, 'send', wallet.address, {
     funding: true, minimum: process.env.NURI_MIN_USDC_UNITS,
   })

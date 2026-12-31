@@ -8,7 +8,7 @@ const { runtime } = JSON.parse(fs.readFileSync("src/abi/erc20swap-v6.json"));
 const control = JSON.parse(fs.readFileSync("proofs/arkade-swap-d4352cb6a710.json"));
 const key = "22".repeat(32), script = "5120" + key;
 const signer = "0x" + "11".repeat(20);
-const phase = TEST_SCENARIO === "phase";
+const phase = TEST_SCENARIO.endsWith("phase");
 const now = phase ? 1798660221 : Math.floor(Date.now() / 1000), height = phase ? 77349228 : 78000000;
 let approved = false, funded = process.argv.includes("--resume"), claimed = false, elapsed = 0, reads = 0;
 const receive = process.argv[1].endsWith("arkade-receive.mjs");
@@ -45,8 +45,10 @@ export const deriveNostrIdentity = externalError;
 export function claimSwapScript(ctx, covenant, outputs, secret, address) {
   const note = savedNote();
   event("claim-arkade");
-  if (!succeeds || !funded || address !== note.payoutAddress || outputs[0].txid !== key ||
+  if (!succeeds || !funded || address !== note.payoutAddress || outputs.length !== 1 ||
+      outputs[0].txid !== key || outputs[0].vout !== 7 ||
       outputs[0].value !== note.toAmountSats || sha256(secret) !== "0x" + note.paymentHash) externalError();
+  console.log("validated claim index", outputs[0].vout);
   claimed = true;
   return "arkade-claim-id";
 }
@@ -55,25 +57,36 @@ export async function findLockups() {
   externalError();
 }
 let lastRead;
-async function getVtxos({ scripts, spendableOnly }) {
-  if (!spendableOnly || scripts.length !== 1 || scripts[0] !== script) externalError();
-  if (elapsed < 30) return { vtxos: [] };
-  const coin = { txid: key, vout: 0, value: 350, script, isSpent: false, isSwept: false,
-    isUnrolled: false, spentBy: "", isPreconfirmed: true, status: { confirmed: false },
-    createdAt: new Date(now * 1000), expiresAt: new Date((now + 999) * 1000) };
-  if (lastRead === elapsed) {
-    console.log("final payout read");
+function payoutPage(url) {
+  const q = url.searchParams;
+  if (url.pathname !== "/v1/indexer/vtxos" || q.get("scripts") !== script ||
+      q.get("spendableOnly") !== "true" || q.get("page.index") !== "1" || q.get("page.size") !== "2") externalError();
+  if (TEST_SCENARIO === "indexer-offline" || (approved && TEST_SCENARIO === "indexer-after-approval")) externalError();
+  const page = { current: 1, total: 1, next: 0 };
+  if (!funded || elapsed < 30) {
+    if (TEST_SCENARIO === "incomplete-preflight") page.total = 2;
+    return { page, vtxos: [] };
+  }
+  const coin = { outpoint: { txid: key, vout: 7 }, amount: "350", script, isSpent: false, isSwept: false,
+    isUnrolled: false, spentBy: "", isPreconfirmed: true, commitmentTxids: [],
+    createdAt: String(now), expiresAt: String(now + 999) };
+  const final = lastRead === elapsed;
+  if (final) console.log("final payout read");
+  if (final || TEST_SCENARIO.startsWith("early-")) {
+    const scenario = TEST_SCENARIO.replace(/^early-/, "");
     const bad = { spent: { isSpent: true, spentBy: key }, swept: { isSwept: true },
       unrolled: { isUnrolled: true }, script: { script: "5120" + "33".repeat(32) },
-      txid: { txid: "0".repeat(64) }, vout: { vout: 2 ** 32 } };
-    Object.assign(coin, bad[TEST_SCENARIO]);
+      txid: { outpoint: { txid: "0".repeat(64), vout: 7 } }, vout: { outpoint: { txid: key, vout: 2 ** 32 } },
+      reference: { arkTxid: "33".repeat(32) }, fractional: { amount: "349.99999999999999" } };
+    if (scenario === "incomplete") page.total = 2;
+    Object.assign(coin, bad[scenario]);
   }
   lastRead = elapsed;
-  return { vtxos: [coin] };
+  return { page, vtxos: [coin] };
 }
 export const openContext = async () => ({
   identity: { xOnlyPublicKey: () => getBytes("0x" + key) }, unilateralDelays: {},
-  wallet: { indexerProvider: { getVtxos }, arkServerPublicKey: getBytes("0x" + key), getAddress: () => "local", getBalance: () => ({ available: 500 }),
+  wallet: { indexerProvider: { serverUrl: "https://indexer.invalid/" }, arkServerPublicKey: getBytes("0x" + key), getAddress: () => "local", getBalance: () => ({ available: 500 }),
     send({ address, amount }) {
       if (address !== savedNote().covenantAddress || amount !== 500) externalError();
       event("fund"); funded = true; return "test-id";
@@ -89,13 +102,16 @@ export const clientFundedLockupScript = () => new CovenantSwapScript();
 export const scriptHashFromPaymentHash = () => new Uint8Array(20);
 export const evmSendRequest = x => x, evmReceiveRequest = x => ({ ...x, evmAmount: String(x.evmAmount), profile: { evm_refund_address: signer } });
 export const readEvmReceiveQuote = x => x;
-globalThis.fetch = async (_, { body }) => {
+globalThis.fetch = async (target, { body }) => {
+  if (target instanceof URL && target.hostname === "indexer.invalid")
+    return Response.json(payoutPage(target));
   const r = JSON.parse(body);
   if (phase) elapsed = 2;
   return { json: () => ({
     type: "rfq_quote", v: 1, pair: r.amountSats ? "arkade:BTC->ethereum:" + USDC : "ethereum:" + USDC + "->arkade:BTC",
     rfq_id: r.rfqId, from_amount: r.amountSats ?? "160000", to_amount: r.amountSats ? "160000" : 350,
-    solver_pubkey: key, valid_until: now + (["delay", "delay-approval", "retry"].includes(TEST_SCENARIO) ? 250 : 900),
+    solver_pubkey: key, valid_until: now + (TEST_SCENARIO === "short-quote" ? 197 :
+      ["delay", "delay-approval", "retry"].includes(TEST_SCENARIO) ? 250 : 900),
     refund_locktime: phase ? 1798673022 : now + (r.amountSats ? 33000 : 12000),
     profile: { evm_contract_address: V6, evm_chain_id: 8453, payment_hash: r.paymentHash,
       ...(r.amountSats ? { evm_refund_address: signer, evm_timeout_block: height + (TEST_SCENARIO === "delay" ? 9500 : 100000) } : { evm_claim_address: signer }),
@@ -109,7 +125,11 @@ export const ethers = {
     constructor(_, provider) { this.address = signer; this.provider = provider; }
     getAddress() { return this.address; }
     getNonce(tag) {
-      if (tag !== "pending") externalError();
+      if (tag !== "pending" || TEST_SCENARIO === "nonce-offline") externalError();
+      if (!funded) {
+        console.log("pending nonce preflight");
+        return TEST_SCENARIO === "invalid-nonce" ? -1 : 3;
+      }
       if (TEST_SCENARIO === "delay") elapsed += 120;
       console.log("claim nonce at", elapsed);
       return 7;

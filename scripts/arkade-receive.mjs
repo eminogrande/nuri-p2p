@@ -11,7 +11,7 @@ import { openContext } from './nuri-arkade.mjs'
 
 import {
   V6, USDC, POLLS, POLL_SECONDS, baseBlock, checkCovenantInputs, checkSwap, checkWindows, locked, observePayout,
-  provenLock, refuse as fail, safeMessage, saveNote, units,
+  payoutFromPage, provenLock, refuse as fail, safeMessage, saveNote, units,
 } from '/root/nuri-p2p/src/arkade-safety.mjs'
 
 const say = (...a) => console.log(...a)
@@ -78,13 +78,18 @@ async function main() {
     },
   })
   const pkScript = hex.encode(script.pkScript)
-  const indexer = ctx.wallet.indexerProvider
-  if (typeof indexer?.getVtxos !== 'function') fail('Arkade spend state unavailable')
+  // Use the wallet's indexer endpoint, before getVtxos can coerce amounts
+  // or aggregate a partial response. A second page is never a single payout.
+  const query = new URL(ctx.wallet.indexerProvider.serverUrl)
+  query.pathname = query.pathname.replace(/\/+$/, '') + '/v1/indexer/vtxos'
+  query.searchParams.set('scripts', pkScript)
+  query.searchParams.set('spendableOnly', 'true')
+  query.searchParams.set('page.index', '1')
+  query.searchParams.set('page.size', '2')
   const readPayout = async () => {
-    // The pinned SDK walks every page when no page options are supplied.
-    const { vtxos, page } = await indexer.getVtxos({ scripts: [pkScript], spendableOnly: true })
-    if (!Array.isArray(vtxos) || page) fail('incomplete Arkade payout read')
-    return vtxos
+    const response = await fetch(query, { cache: 'no-store', redirect: 'error' })
+    if (!response.ok) fail('Arkade payout query unavailable')
+    return response.json()
   }
   const address = script.address(ctx.hrp, serverKey).encode()
   if (address !== p.lockup_address) fail('the solver address does not match our own derivation — refusing to lock')
@@ -99,9 +104,12 @@ async function main() {
   const usdc = new ethers.Contract(USDC, ['function approve(address,uint256) returns (bool)', 'function allowance(address,address) view returns (uint256)'], wallet)
   const allowance = () => usdc.allowance(wallet.address, V6)
   const approve = (await allowance()) < UNITS
-  const authorize = () => checkSwap(provider, note, 'receive', wallet.address, {
-    funding: true, minimum: process.env.NURI_MIN_SATS,
-  })
+  const authorize = async () => {
+    if (payoutFromPage(await readPayout(), note)) fail('unexpected payout before Base funding')
+    return checkSwap(provider, note, 'receive', wallet.address, {
+      funding: true, minimum: process.env.NURI_MIN_SATS,
+    })
+  }
   const { key, data } = await authorize()
   note.evmSwapKey = key
   saveNote(noteFile, note)
@@ -140,9 +148,9 @@ async function main() {
       if (await provenLock(provider, key, fresh.tip, note)) {
         const current = await readPayout()
         checkWindows(note, 'receive', fresh.tip, Date.now(), false)
-        if (!observePayout(current, note, fresh.tip, observed)?.ready) fail('Arkade payout changed')
-        const [{ txid, vout, value, createdAt, expiresAt }] = current
-        outputs = [{ txid, vout, value, createdAt, expiresAt: Math.floor(expiresAt.getTime() / 1000) }]
+        const final = observePayout(current, note, fresh.tip, observed)
+        if (!final?.ready) fail('Arkade payout changed')
+        outputs = [final.output]
         break
       }
     }

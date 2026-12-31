@@ -45,13 +45,14 @@ can differ from this checkout. See [Audit B](reviews/audit-arkade-scripts.md) fo
 | BTC → USDC, `nuri-swap.mjs <sats>` | `NURI_MIN_USDC_UNITS` in millionths of USDC | Solver's quoted `evm_refund_address` |
 | USDC → BTC, `nuri-receive.mjs <units>` | `NURI_MIN_SATS` in sats | Local request and the account that sends the lock |
 
-**Receive funding is disabled by default.** Each receive invocation, including an alternating
-flow's receive round, requires `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` in addition to
-the minimum. This accepts the weaker off-chain policy described below. The pinned SDK
-can report a preconfirmed output without a confirmation height. Base blocks measure
-elapsed progress and cannot prove Arkade or Base confirmation depth for an Arkade
-payout. Independent confirmation evidence
-requires an SDK change outside this repository. Send has no such opt-out.
+**Receive is off by default. The opt-in deviates from requirement 6.** Owner acceptance
+is pending. Every receive invocation, including an alternating flow's receive round,
+requires exactly `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` in addition to the minimum.
+This accepts indexer-reported spendability and age only. A payout can stay
+[preconfirmed](https://docs.arkadeos.com/wallets/advanced/settlement) through submission.
+There is **no independent Bitcoin or L1 confirmation depth** for that output. Counting
+Base blocks measures observation time. Independent depth would require additional SDK
+evidence outside this repository. Send has no such exception.
 
 Supply a positive decimal integer for that invocation. There is no default floor. The clients
 check the quote, x-only solver key, both Taproot scripts, derived covenant and five-argument
@@ -61,11 +62,15 @@ runtime hash and version, nonempty and nonzero Base USDC code and six decimals, 
 USDC address comes from [the token constants](../src/constants.mjs#L13-L16).
 The ABI and source pin live in `src/abi/`. The vendored contracts and Forge tests cover v3.
 
-**Before adopting this revision**, change the named import in private `swaps/recover.mjs`
-at line 6 from `swapKey` to `swapKeyV3 as swapKey`, keeping the other imports from
-`../src/evm-htlc.mjs` and the call on line 16 unchanged. The shared `swapKey` now throws
-without a version. The tracked [proof driver](../scripts/prove-swap.mjs#L206) already
-uses the explicit v3 wrapper. The private file is outside this change.
+**Adoption prerequisite. The private `swaps/recover.mjs` is unusable with this revision
+until migrated.** Replace its line 6 as shown below. Leave its one-argument call on
+line 16 unchanged. The shared `swapKey` throws without an explicit version. The tracked
+[proof driver](../scripts/prove-swap.mjs#L206) already uses the v3 wrapper.
+
+```diff
+-import { refundTx as evmRefundTx, isLocked, swapKey } from "../src/evm-htlc.mjs";
++import { refundTx as evmRefundTx, isLocked, swapKeyV3 as swapKey } from "../src/evm-htlc.mjs";
+```
 
 The public history control requires the second send lock to be present at block 77,311,468
 and cleared at 77,311,469. This checks general archive service before funding and disclosure.
@@ -77,22 +82,36 @@ refuse a missing or inconsistent phase. A zero for an unfunded key cannot distin
 absence from a selectively false response. The client still trusts the RPC and cannot
 guarantee future history availability.
 
-- Set `NURI_ORDER_MARGIN_SECONDS` to a positive integer to override 7,200 s. Send requires
-  the latest Base refund (0.25 s/block) plus this margin before or at the Arkade refund.
-  Receive requires the Arkade refund plus the margin before or at the earliest Base refund
-  (0.20 s/block). **The client margin cannot exceed the solver's order margin.** The pinned
-  solver leaves zero whole seconds of slack at equal settings. Receive tolerates strictly
-  less than one second of solver rounding at both funding and claim. Its guaranteed gap
-  under these bounds is the configured margin minus up to one second (greater than 7,199 s
-  by default). Send keeps the full margin. No rounding tolerance applies to claim time.
-  The fast bound uses the tip's full `timestampMs` plus 200 ms per remaining block.
-  The slow bound uses current time plus 250 ms per block. Future tips and tips older
+- **Refund separation is a strict minimum at both gates.** Set `NURI_ORDER_MARGIN_SECONDS`
+  to a positive integer, or point `SOLVER_CONFIG` at a local configuration containing
+  `rails.evm.base.chainId` (8453) and `rails.evm.base.orderMarginSeconds`. The default path
+  is `/root/arkade-solver/base.config.json`. An explicit margin needs no solver file.
+  If neither source is usable, the client refuses. Never distribute a private solver config.
+  The client reads the margin once per run. Use the same policy for resume.
+- The pinned solver can leave zero whole seconds of slack. Its quote uses whole-second
+  times while the client evaluates later using the full Base block phase. Receive derives
+  its default by subtracting `QUOTE_DRIFT_SECONDS` (1 s) from the solver setting, giving
+  **7,199 s** with a 7,200 s solver. An explicit minimum is never reduced. A 7,199.2 s
+  gap passes the derived minimum and fails an explicit 7,200 s minimum before approval.
+  Setting a minimum above what the solver can deliver prevents receive funding.
+- Compare integer milliseconds with equality allowed. On receive, the Arkade refund plus
+  the minimum must fit before or at the earliest Base refund (header `timestampMs` plus
+  200 ms per remaining block). Send keeps the full solver default. The latest Base refund
+  (current time plus 250 ms per remaining block) plus the minimum must fit before or at
+  the Arkade refund. A lagging tip can conservatively stop send before disclosure even
+  after funding. A fresh tip on resume may restore the margin. Future tips and tips older
   than five seconds fail.
+- Before spending, the send client checks pending nonce availability and discards the
+  result. Receive requires a successful, empty covenant query before approval and lock.
+  Both clients fetch fresh evidence at claim time. Later outages can still block a claim.
   Reserve 1,800 s to claim plus one observation period on send or two on receive. The
   solver first observes the Base lock, then the client observes the Arkade payout.
   Each period takes the longer of depth at 0.25 s per block interval or minimum age,
-  plus 60 s for inclusion and polling. All periods must fit the quote and the last poll
-  (1,195 s on send or 895 s on receive). Approval and lock attempts repeat authorization
+  rounded up to seconds, plus 60 s for inclusion and polling. Add the one-second drift
+  allowance once to the total before funding. This reserve must fit the claim window
+  and last poll (1,195 s on send or 895 s on receive). Quote validity must extend beyond
+  the reserve. At 151 confirmations and 30 s age, receive reserves 196 + 1 seconds,
+  so a quote expiring in exactly 197 seconds fails. Approval and lock attempts repeat authorization
   after each nonce lookup, including retries. Send resolves the claim nonce before its
   final identity, depth and window checks. Before spending and again at authorization,
   the tip must have a usable fee at least equal to the [Base floor](https://docs.base.org/specifications/transactions/network-fees#minimum-base-fee)
@@ -104,10 +123,13 @@ guarantee future history availability.
   restarting after absence. Send `--resume <note>` starts a fresh observation period and
   repeats all checks even after quote expiry.
   Notes missing the token or verified key cannot be resumed by this version.
-- On receive the SDK indexer must repeatedly report the same single asset-free output for
-  the derived script and exact amount. Each read, including the last before submission,
-  checks the outpoint, creation and expiry times and rejects spent, swept or unrolled
-  outputs and conflicting spend references. These observations depend on the indexer.
+- Receive checks raw JSON from the wallet's indexer before SDK amount conversion or
+  pagination. It requests two rows and accepts at most one, so a continuation, missing
+  page metadata or ambiguous result fails. Every observation, including the last before
+  submission, must establish the same single asset-free output for the derived script
+  and exact positive integer amount. The client checks the outpoint, creation and expiry
+  times and rejects spent, swept or unrolled outputs and conflicting `spentBy`, `settledBy`
+  or `arkTxid` references. The claim uses that validated outpoint. These observations depend on the indexer.
   They cannot independently establish spendability, Bitcoin settlement or L1 finality.
   The client still trusts the RPC, indexer and shared covenant builder. Clock bounds,
   liquidity, final payment attribution and exits are unverified.

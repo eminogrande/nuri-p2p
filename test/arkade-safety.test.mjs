@@ -7,9 +7,11 @@ import { MaxUint256, ZeroAddress, ZeroHash, keccak256, sha256, toBeHex, toQuanti
 import { swapKey, swapKeyV3, swapValues } from "../src/evm-htlc.mjs";
 import {
   V6, USDC, baseBlock, checkCovenantInputs, checkSwap, checkWindows, locked, lockTerms, observationPolicy,
-  observePayout, provenLock, safeMessage, saveNote, swap, units, verifyDeployment,
+  observePayout, payoutFromPage, provenLock, safeMessage, saveNote, swap, units, verifyDeployment,
 } from "../src/arkade-safety.mjs";
 
+// Unit tests use an explicit minimum. The CLI suite uses synthetic solver configs.
+process.env.NURI_ORDER_MARGIN_SECONDS = "7200";
 const proof = JSON.parse(readFileSync("proofs/erc20swap-v6-deploy.json"));
 const control = JSON.parse(readFileSync("proofs/arkade-swap-d4352cb6a710.json"));
 const { runtime } = JSON.parse(readFileSync("src/abi/erc20swap-v6.json"));
@@ -196,7 +198,8 @@ test("order margin includes equality, conservative fractions, both clocks and re
   check(note, "send", {});
   check(receive, "receive", { refundLocktime: now + 12800 });
   assert.throws(() => check(note, "send", { evmTimeoutBlock: note.evmTimeoutBlock + 1 }), /margin/);
-  check(receive, "receive", { refundLocktime: now + 12800, evmTimeoutBlock: note.evmTimeoutBlock - 4 });
+  assert.throws(() => check(receive, "receive", { refundLocktime: now + 12800,
+    evmTimeoutBlock: note.evmTimeoutBlock - 1 }), /margin/);
   assert.throws(() => check(receive, "receive", { refundLocktime: now + 12800, evmTimeoutBlock: note.evmTimeoutBlock - 5 }), /margin/);
   assert.throws(() => check(note, "send", { refundLocktime: now + 24999 }), /margin/);
   assert.throws(() => check(receive, "receive", { refundLocktime: now + 20001 }), /margin/);
@@ -210,12 +213,14 @@ test("order margin includes equality, conservative fractions, both clocks and re
 });
 
 test("recorded Base lock headers pass at exactly the solver margin, never a full second over", () => {
-  for (const [direction, number, timestampMs, evmTimeoutBlock, refundLocktime] of [
-    ["send", 77234677, 1798637311000, 79655386, 1799249689],
-    ["send", 77311447, 1798652665000, 79732165, 1799265045], // last block before lock
-    ["send", 77311448, 1798652665200, 79732165, 1799265045],
-    ["receive", 77349235, 1798660222600, 77449227, 1798673021],
+  for (const [direction, number, timestampMs, evmTimeoutBlock, refundLocktime, gapMs] of [
+    ["send", 77234677, 1798637311000, 79655386, 1799249689, 7200750],
+    ["send", 77311447, 1798652665000, 79732165, 1799265045, 7200500], // last block before lock
+    ["send", 77311448, 1798652665200, 79732165, 1799265045, 7200550],
+    ["receive", 77349235, 1798660222600, 77449227, 1798673021, 7200000],
   ]) {
+    const baseMs = timestampMs + (evmTimeoutBlock - number) * (direction === "send" ? 250 : 200);
+    assert.equal(Math.abs(refundLocktime * 1000 - baseMs), gapMs);
     const timestamp = Math.floor(timestampMs / 1000);
     const terms = { ...note, evmTimeoutBlock, refundLocktime, validUntil: timestamp + 900 };
     const check = (change, margin = "7200", funding = true) =>
@@ -233,11 +238,12 @@ test("recorded Base lock headers pass at exactly the solver margin, never a full
 test("adjacent real Base phases give the same 7199.2 s margin before and after the receive lock", () => {
   const terms = { ...receive, evmTimeoutBlock: 77449228, refundLocktime: 1798673022, validUntil: 1798661122 };
   for (const [number, timestampMs] of [[77349232, 1798660222000], [77349233, 1798660222200],
-    [77349235, 1798660222600], [77349257, 1798660227000], [77349258, 1798660227200]]) {
+    [77349234, 1798660222400], [77349235, 1798660222600], [77349257, 1798660227000], [77349258, 1798660227200]]) {
     const header = { number, timestampMs, timestamp: Math.floor(timestampMs / 1000) };
     const time = (header.timestamp + 1) * 1000;
     for (const funding of [true, false]) {
-      checkWindows(terms, "receive", header, time, funding);
+      checkWindows(terms, "receive", header, time, funding, "7199");
+      assert.throws(() => checkWindows(terms, "receive", header, time, funding, "7200"), /margin/);
       assert.throws(() => checkWindows({ ...terms, refundLocktime: 1798673023 },
         "receive", header, time, funding), /margin/);
     }
@@ -268,17 +274,26 @@ test("budget both sequential receive observations against polling, validity and 
   const medium = { minConfirmations: 901, minAgeSeconds: 180 };
   assert.throws(() => check({ ...medium, refundLocktime: now + 2085 }), /claim window/);
   assert.throws(() => check({ ...medium, validUntil: now + 570 }), /quote/);
-  check({ ...medium, validUntil: now + 571, refundLocktime: now + 2370 });
+  check({ ...medium, validUntil: now + 572, refundLocktime: now + 2371 });
   checkWindows({ ...note, ...slow }, "send", tip, nowMs, true);
   assert.throws(() => checkWindows({ ...note, minConfirmations: 4801, validUntil: now + 5000 },
     "send", tip, nowMs, true), /polling/);
 });
 
-test("observation and inclusion must still fit after approval, expired quotes do not block safe disclosure", () => {
+test("receive reserves 196 s plus drift before funding, price expiry does not block safe disclosure", () => {
   const n = { ...receive, validUntil: now + 197 };
-  checkWindows(n, "receive", tip, nowMs, true);
+  assert.throws(() => checkWindows(n, "receive", tip, nowMs, true), /quote expires/);
   assert.throws(() => checkWindows(n, "receive", tip, nowMs + 1000, true), /quote expires/);
-  checkWindows(n, "receive", { ...tip, timestamp: now + 100, timestampMs: nowMs + 100000 }, nowMs + 100000, false);
+  checkWindows({ ...n, validUntil: now + 198 }, "receive", tip, nowMs, true);
+  const tight = { ...receive, refundLocktime: now + 1996 };
+  assert.throws(() => checkWindows(tight, "receive", tip, nowMs, true, "18003"), /claim window/);
+  const stable = { ...tight, refundLocktime: now + 1997 };
+  checkWindows(stable, "receive", tip, nowMs, true, "18003");
+  for (const delta of [196000, 196200, 197000]) {
+    const header = { number: tip.number + delta / 200, timestamp: now + Math.floor(delta / 1000), timestampMs: nowMs + delta };
+    checkWindows(stable, "receive", header, nowMs + delta, false, "18003");
+    checkWindows(n, "receive", header, nowMs + delta, false);
+  }
   assert.throws(() => checkWindows({ ...n, refundLocktime: now + 1799 }, "receive", tip, nowMs, false), /claim window/);
   assert.throws(() => checkWindows({ ...note, validUntil: now + 1 }, "send", tip, nowMs, true));
   for (const bad of [{ minConfirmations: 3 }, { minAgeSeconds: -1 }, { minConfirmations: undefined }, { minAgeSeconds: 0.1 }])
@@ -302,32 +317,57 @@ test("depth and age require both historical and current state, including on resu
   assert.equal(q.calls.find(c => c.name === "swaps" && c.args[0] === key).tag, toQuantity(tip.number - 200));
 });
 
+const payout = {
+  outpoint: { txid: "cc".repeat(32), vout: 7 }, amount: "350", createdAt: String(now),
+  expiresAt: String(now + 999), script: receive.pkScript, isSpent: false, isSwept: false,
+  isUnrolled: false, spentBy: "", isPreconfirmed: true, commitmentTxids: [],
+};
+const page = { current: 1, total: 1, next: 0 };
+const response = (...vtxos) => ({ page, vtxos });
+
+test("raw indexer pages must prove a complete empty result or one canonical unspent output", () => {
+  const checked = reply => payoutFromPage(reply, receive);
+  assert.equal(checked(response()), null);
+  assert.equal(checked({ page: { current: 1, total: 0, next: 0 }, vtxos: [] }), null);
+  assert.deepEqual(checked(response(payout)), { ...payout.outpoint, value: 350,
+    createdAt: new Date(nowMs), expiresAt: now + 999 });
+  for (const meta of [undefined, {}, { ...page, next: 1 }, { ...page, current: 2 },
+    { ...page, total: 2 }, { ...page, total: 2, next: 2 }, { ...page, total: "1" }]) {
+    for (const vtxos of [[], [payout]]) assert.throws(() => checked({ page: meta, vtxos }), /page/);
+  }
+  assert.throws(() => checked({ page }), /page/);
+  assert.throws(() => checked({ page: { ...page, total: 0 }, vtxos: [payout] }), /page/);
+  assert.throws(() => checked(response(payout, payout)), /unusable/);
+  const ref = "aa".repeat(32);
+  for (const change of [
+    ...["349.99999999999999", "350.0", "0350", "0", "-1", "3.5e2", "349", "350 ", 350, undefined]
+      .map(amount => ({ amount })),
+    ...[{ txid: "0".repeat(64) }, { txid: [ref] }, { txid: "zz".repeat(32) }, { vout: 2 ** 32 },
+      { vout: -1 }, { vout: 1.5 }, { vout: "7" }].map(o => ({ outpoint: { ...payout.outpoint, ...o } })),
+    { outpoint: undefined }, { script: undefined }, { script: "5120" + ref }, { isSpent: true }, { isSpent: undefined },
+    { isSwept: true }, { isSwept: undefined }, { isUnrolled: true }, { isUnrolled: undefined }, { spentBy: ref },
+    { settledBy: ref }, { arkTxid: ref }, { arkTxId: ref }, { assets: {} }, { assets: [{}] },
+    { createdAt: undefined }, { createdAt: "" }, { expiresAt: null }, { commitmentTxids: undefined },
+  ]) assert.throws(() => checked(response({ ...payout, ...change })), /unusable/);
+});
+
 test("receive requires the same exact spendable outpoint across the whole observation window", () => {
-  const out = { txid: "cc".repeat(32), vout: 0, value: 350, createdAt: new Date(nowMs),
-    expiresAt: new Date(nowMs + 999000), script: receive.pkScript, isSpent: false,
-    isSwept: false, isUnrolled: false, spentBy: "", isPreconfirmed: true, status: { confirmed: false } };
-  const first = observePayout([out], receive, tip);
+  const first = observePayout(response(payout), receive, tip);
   assert.equal(first.ready, false);
   const next = { number: tip.number + 150, timestamp: now + 30, timestampMs: nowMs + 30000 };
-  assert.ok(observePayout([out], receive, next, first).ready);
-  assert.ok(!observePayout([out], receive, { ...next, number: tip.number + 149 }, first).ready);
-  assert.ok(!observePayout([out], receive, { ...next, timestamp: now + 29, timestampMs: nowMs + 29000 }, first).ready);
-  const old = { ...out, createdAt: new Date((now - 100) * 1000) };
-  const oldFirst = observePayout([old], receive, tip);
-  assert.ok(!observePayout([old], receive, { ...next, timestamp: now + 29, timestampMs: nowMs + 29000 }, oldFirst).ready);
-  const recent = { ...out, createdAt: new Date((now + 1) * 1000) };
-  assert.ok(!observePayout([recent], receive, next, observePayout([recent], receive, tip)).ready);
-  assert.ok(!observePayout([{ ...out, vout: 1 }], receive, next, first).ready);
-  assert.equal(observePayout([], receive, next, first), null);
-  for (const change of [{ txid: "0".repeat(64) }, { txid: [out.txid] }, { vout: 2 ** 32 }, { vout: -1 }, { vout: 1.5 },
-    { script: undefined }, { script: "5120" + "33".repeat(32) }, { isSpent: true }, { isSpent: undefined },
-    { isSwept: true }, { isSwept: undefined }, { isUnrolled: true }, { isUnrolled: undefined }, { spentBy: out.txid },
-    { settledBy: out.txid }, { assets: {} }]) {
-    assert.throws(() => observePayout([{ ...out, ...change }], receive, next, first), /unusable/);
-  }
-  for (const bad of [[out, out], [{ ...out, value: 349 }], [{ ...out, createdAt: undefined }],
-    [{ ...out, expiresAt: new Date(nowMs + 60000) }], [{ ...out, assets: [{}] }]])
-    assert.throws(() => observePayout(bad, receive, next, first));
+  const again = (change = {}, header = next) => observePayout(response({ ...payout, ...change }), receive, header, first);
+  assert.ok(again().ready);
+  assert.ok(!again({}, { ...next, number: tip.number + 149 }).ready);
+  assert.ok(!again({}, { ...next, timestamp: now + 29, timestampMs: nowMs + 29000 }).ready);
+  assert.ok(!again({ outpoint: { ...payout.outpoint, vout: 8 } }).ready);
+  assert.ok(!again({ outpoint: { ...payout.outpoint, txid: "dd".repeat(32) } }).ready);
+  const recent = response({ ...payout, createdAt: String(now + 1) });
+  assert.ok(!observePayout(recent, receive, next, observePayout(recent, receive, tip)).ready);
+  const old = response({ ...payout, createdAt: String(now - 100) });
+  assert.ok(!observePayout(old, receive, { ...next, timestampMs: nowMs + 29000 }, observePayout(old, receive, tip)).ready);
+  assert.equal(observePayout(response(), receive, next, first), null);
+  assert.throws(() => again({ expiresAt: String(now + 60) }), /expiry/);
+  assert.throws(() => again({ arkTxid: "ff".repeat(32) }), /unusable/);
 });
 
 test("notes replace atomically at 0600 without stale temp files, provider errors stay private", t => {

@@ -1,12 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+// Exercise the real config reader without using any installed solver files.
+const configs = mkdtempSync(join(tmpdir(), "arkade-config-"));
+test.after(() => rmSync(configs, { recursive: true, force: true }));
+for (const orderMarginSeconds of [7200, 7201, null]) {
+  writeFileSync(join(configs, String(orderMarginSeconds)),
+    JSON.stringify({ rails: { evm: { base: { chainId: 8453, orderMarginSeconds } } } }));
+}
+
 function run(client, scenario, dir, ...args) {
   const env = { TEST_NOTES: dir, TEST_SCENARIO: scenario, BASE_RPC: "https://dummy.invalid/provider-marker" };
+  env.SOLVER_CONFIG = join(configs, scenario === "higher-phase" ? "7201" : scenario === "invalid-config" ? "null" : "7200");
+  if (scenario === "strict-phase") env.NURI_ORDER_MARGIN_SECONDS = "7200";
   if (scenario !== "missing") Object.assign(env, { NURI_MIN_SATS: "350", NURI_MIN_USDC_UNITS: "160000" });
   if (client === "receive" && scenario !== "no-policy") env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE = scenario === "wrong-policy" ? "true" : "1";
   const result = spawnSync(process.execPath, ["--no-warnings", "--experimental-loader", "./test/helpers/arkade-loader.mjs",
@@ -87,7 +97,7 @@ test("unusable fee after funding or approval blocks the next financial signature
   }
 });
 
-test("receive validates the final SDK spend state, script and outpoint before releasing the secret", t => {
+test("receive validates the final raw spend state, script and outpoint before releasing the secret", t => {
   for (const scenario of ["spent", "swept", "unrolled", "script", "txid", "vout"]) {
     const log = run("receive", scenario, notes(t));
     assert.match(log, /WALLET lock saved/);
@@ -96,9 +106,39 @@ test("receive validates the final SDK spend state, script and outpoint before re
   }
 });
 
-test("a one-block receive phase change after locking still reaches the simulated claim", t => {
+test("raw spend references, incomplete pages and fractional amounts stop both initial and final payout reads", t => {
+  for (const prefix of ["early-", ""]) {
+    for (const scenario of ["reference", "incomplete", "fractional"]) {
+      const log = run("receive", prefix + scenario, notes(t));
+      assert.match(log, /WALLET lock saved/);
+      assert.equal(log.includes("final payout read"), prefix === "");
+      assert.match(log, scenario === "incomplete" ? /incomplete Arkade payout page/ : /unusable Arkade payout/);
+      assert.doesNotMatch(log, /WALLET claim/);
+    }
+  }
+});
+
+test("claim read outages stop funding and receive rechecks its indexer after approval", t => {
+  for (const [client, scenario] of [["client", "nonce-offline"], ["client", "invalid-nonce"],
+    ["receive", "indexer-offline"], ["receive", "incomplete-preflight"]]) {
+    const dir = notes(t);
+    const log = run(client, scenario, dir);
+    assert.match(log, /external error|invalid claim nonce|incomplete Arkade payout page/);
+    assert.doesNotMatch(log, /WALLET/);
+    assert.deepEqual(readdirSync(dir), []);
+  }
+  const after = run("receive", "indexer-after-approval", notes(t));
+  assert.deepEqual(after.match(/WALLET .*/g), ["WALLET approve saved"]);
+});
+
+test("7199.2 s clears a derived 7199 s minimum but never an explicit or derived 7200 s minimum", t => {
   const log = run("receive", "phase", notes(t));
   assert.deepEqual(log.match(/WALLET .*/g), ["WALLET approve saved", "WALLET lock saved", "WALLET claim-arkade saved"]);
+  for (const scenario of ["strict-phase", "higher-phase", "invalid-config", "short-quote"]) {
+    const refused = run("receive", scenario, notes(t));
+    assert.match(refused, scenario === "short-quote" ? /quote expires/ : /margin/);
+    assert.doesNotMatch(refused, /WALLET/);
+  }
 });
 
 test("receive defaults to refusal without explicit off-chain acceptance and rejects unfinishable waits", t => {
@@ -139,7 +179,11 @@ for (const flow of ["send", "resume", "receive"]) {
     const log = run(receive ? "receive" : "client", "complete", dir, ...args);
     const ops = receive ? ["approve", "lock", "claim-arkade"] : flow === "resume" ? ["claim-usdc"] : ["fund", "claim-usdc"];
     assert.deepEqual(log.match(/WALLET .*/g), ops.map(op => "WALLET " + op + " saved"));
-    if (!receive) assert.match(log, /claim time 30\n/);
+    if (receive) assert.match(log, /validated claim index 7\n/);
+    else {
+      assert.match(log, /claim time 30\n/);
+      if (flow === "send") assert.match(log, /pending nonce preflight[\s\S]*WALLET fund saved[\s\S]*claim nonce at/);
+    }
     const files = readdirSync(dir);
     assert.equal(files.length, 1);
     const path = join(dir, files[0]);
