@@ -1,0 +1,28 @@
+{
+ "what": "one real Arkade <-> EVM swap: arkade:BTC -> USDC on Base, both legs driven as one swap",
+ "agent": "alice",
+ "rfqId": "bebc2cffa6ab65742f5d6ae0b27698f994f1afc51c676d1a2d7cfdb790c20312",
+ "paymentHash": "40ec9ce180ebb0482a59f43e856c91d67661485dcd99d29b5fef7af160eabac2",
+ "client": {
+  "arkade": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameekmf7z94s6xnymm0y7tw30ld9vqep6gzx52vxqr93tsag3mhcwjq4p0r0m",
+  "covenantAddress": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameceadfsg5fhup3909f65un3tlkex66sa9ehngq6vwvf3usg2wfnr4phatvk",
+  "pkScript": "512067ad4c1144df81895e54ea9c9c57fb64dad43a5cde680698e6263c8214e4cc75",
+  "fundTxid": "6ffe2bd6a19a498b0227eb1bbf08e8269dd1ed3a93c8a3449c0078e7c7209407"
+ },
+ "solver": {
+  "pubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+  "evmRefundAddress": "0xce8a890f4abce10fcc8874171cd3f2956eed33fa"
+ },
+ "contract": {
+  "address": "0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B",
+  "version": 6
+ },
+ "amountSats": 330,
+ "amountTokenUnits": "162147",
+ "evmTimeoutBlock": 80162063,
+ "evmSwapKey": "0xbe5dd318f10c2b8a02b921189507cf16458fa8b9a35902596f3cb9d73bbe5701",
+ "claimTx": "0x6302da0ca2666a6b2ba95a7ed4879e76c2809c04141b1679cf925e980fb41ee3",
+ "claimBlock": 77741533,
+ "note": "no preimage in this file: the recovery note in swaps/ holds it",
+ "at": "2026-12-31T17:38:38.272Z"
+}

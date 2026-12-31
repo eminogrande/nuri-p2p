@@ -1,0 +1,15 @@
+{
+ "what": "one real Arkade <-> EVM swap, USDC on Base -> arkade:BTC, both legs driven as one swap",
+ "agent": "bob",
+ "rfqId": "046e6ed0c8ba91485771b8edb571e9be09aa9e4b1e24a6c4ffb4738a14ac5fef",
+ "paymentHash": "ab3e279c30d18076fea573241998b635eb96ba3f1dfa2adb12741a33f2fca128",
+ "evmLockTx": "0x450e9f04bb74431c379b1398f37f7ab54da2e6e8392c4ff7371bfb247d8a07e7",
+ "evmLockBlock": 77740049,
+ "evmSwapKey": "0x7dd5524299ced71c371dac3a75840608fd3493470be0a62d3af58a5a4afc2bf4",
+ "evmAmount": "162046",
+ "sats": 330,
+ "covenantAddress": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameejvld2zu4apr3727sts8j6pq94jm5j7zyg8043ppjyyfmc8ueku78mlp9v",
+ "arkadeClaimTx": "3898f512e14e7c3c3144c51f570801c1fb97c295f8adedb6f00e052ff360f5d9",
+ "note": "no preimage here; the recovery note in swaps/ holds it",
+ "at": "2026-12-31T17:34:23.413Z"
+}
