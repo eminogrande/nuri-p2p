@@ -48,51 +48,69 @@ can differ from this checkout. See [Audit B](reviews/audit-arkade-scripts.md) fo
 **Receive funding is disabled by default.** Each receive invocation, including an alternating
 flow's receive round, requires `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` in addition to
 the minimum. This accepts the weaker off-chain policy described below. The pinned SDK
-omits confirmation status. Base blocks measure elapsed progress and cannot prove Arkade
-or Base confirmation depth for an Arkade payout. Independent confirmation evidence
+can report a preconfirmed output without a confirmation height. Base blocks measure
+elapsed progress and cannot prove Arkade or Base confirmation depth for an Arkade
+payout. Independent confirmation evidence
 requires an SDK change outside this repository. Send has no such opt-out.
 
 Supply a positive decimal integer for that invocation. There is no default floor. The clients
 check the quote, x-only solver key, both Taproot scripts, derived covenant and five-argument
 calldata. Before approval or funding they read Base chain ID 8453, the [v6 deployment](../proofs/erc20swap-v6-deploy.json)
-runtime hash and version, Base USDC code and six decimals, and compare the exact key with
+runtime hash and version, nonempty and nonzero Base USDC code and six decimals, and compare the exact key with
 `hashValues`. The deployment proof's key vector uses a synthetic token. The live Base
 USDC address comes from [the token constants](../src/constants.mjs#L13-L16).
-Before spending, the endpoint must show the public second send lock present
-at block 77,311,468 and cleared at 77,311,469. It must also serve v6 and the proposed
-key at the required observation depth, with a header older than the tip. An endpoint
-returning zeros for history fails.
 The ABI and source pin live in `src/abi/`. The vendored contracts and Forge tests cover v3.
-The shared `swapKey` requires a version. Legacy v3 tools must import `swapKeyV3` explicitly.
-An untracked recovery tool using the old name needs `import { swapKeyV3 as swapKey }`
-in its existing import from `src/evm-htlc.mjs` before using this revision.
+
+**Before adopting this revision**, change the named import in private `swaps/recover.mjs`
+at line 6 from `swapKey` to `swapKeyV3 as swapKey`, keeping the other imports from
+`../src/evm-htlc.mjs` and the call on line 16 unchanged. The shared `swapKey` now throws
+without a version. The tracked [proof driver](../scripts/prove-swap.mjs#L206) already
+uses the explicit v3 wrapper. The private file is outside this change.
+
+The public history control requires the second send lock to be present at block 77,311,468
+and cleared at 77,311,469. This checks general archive service before funding and disclosure.
+For the actual recent probe, the client separately checks v6, the swap key's mapping value,
+and [BaseTime](https://docs.base.org/upgrades/denim/200ms-blocks#basetime-predeploy)
+against the raw header at the exact tagged height. The tip and probe must have valid
+millisecond phases 200 ms per interval apart and establish the required age. Both clients
+refuse a missing or inconsistent phase. A zero for an unfunded key cannot distinguish
+absence from a selectively false response. The client still trusts the RPC and cannot
+guarantee future history availability.
 
 - Set `NURI_ORDER_MARGIN_SECONDS` to a positive integer to override 7,200 s. Send requires
   the latest Base refund (0.25 s/block) plus this margin before or at the Arkade refund.
   Receive requires the Arkade refund plus the margin before or at the earliest Base refund
   (0.20 s/block). **The client margin cannot exceed the solver's order margin.** The pinned
-  solver leaves zero slack by design at equal settings. Both estimates round up to whole
-  Unix seconds for ordering. This allows less than one second of receive-side rounding
-  drift. A full second short still fails. The claim window uses the unrounded block count.
-  The client rejects a future tip or one over five seconds old. The fast bound deducts
-  five blocks per second of accepted tip lag. The slow bound starts at the current time.
+  solver leaves zero whole seconds of slack at equal settings. Receive tolerates strictly
+  less than one second of solver rounding at both funding and claim. Its guaranteed gap
+  under these bounds is the configured margin minus up to one second (greater than 7,199 s
+  by default). Send keeps the full margin. No rounding tolerance applies to claim time.
+  The fast bound uses the tip's full `timestampMs` plus 200 ms per remaining block.
+  The slow bound uses current time plus 250 ms per block. Future tips and tips older
+  than five seconds fail.
   Reserve 1,800 s to claim plus one observation period on send or two on receive. The
   solver first observes the Base lock, then the client observes the Arkade payout.
   Each period takes the longer of depth at 0.25 s per block interval or minimum age,
   plus 60 s for inclusion and polling. All periods must fit the quote and the last poll
   (1,195 s on send or 895 s on receive). Approval and lock attempts repeat authorization
   after each nonce lookup, including retries. Send resolves the claim nonce before its
-  final identity, depth and window checks.
+  final identity, depth and window checks. Before spending and again at authorization,
+  the tip must have a usable fee at least equal to the [Base floor](https://docs.base.org/specifications/transactions/network-fees#minimum-base-fee)
+  of 5,000,000 wei. Claims use explicit gas and fees to keep the preimage out of estimates.
 - Before disclosure the client checks the signer, deployment, key and remaining windows again.
   It requires the exact Base lock now and at `tip - depth + 1`, with sufficient elapsed block
   time. Floors are 151 confirmations and 30 s. Stricter quoted limits apply. Missing history
-  blocks disclosure. Send `--resume <note>` repeats these checks even after quote expiry.
+  blocks disclosure. Send also waits for this much observed progress from first sighting,
+  restarting after absence. Send `--resume <note>` starts a fresh observation period and
+  repeats all checks even after quote expiry.
   Notes missing the token or verified key cannot be resumed by this version.
-- On receive the same single, exact, asset-free Arkade outpoint must remain spendable across
-  that Base observation window. Its creation time and expiry must be available. The pinned
-  indexer supplies no Bitcoin confirmation height for this off-chain output. These observations
-  do not prove Bitcoin or L1 finality. The client still trusts the RPC, indexer and shared
-  covenant builder. Clock bounds, liquidity, final payment attribution and exits are unverified.
+- On receive the SDK indexer must repeatedly report the same single asset-free output for
+  the derived script and exact amount. Each read, including the last before submission,
+  checks the outpoint, creation and expiry times and rejects spent, swept or unrolled
+  outputs and conflicting spend references. These observations depend on the indexer.
+  They cannot independently establish spendability, Bitcoin settlement or L1 finality.
+  The client still trusts the RPC, indexer and shared covenant builder. Clock bounds,
+  liquidity, final payment attribution and exits are unverified.
 - Notes are plaintext under `swaps/`, replaced atomically at mode 0600 before spending and on
   updates. A failed submission may already have disclosed the secret. Preserve the note.
   Neither client automates refunds or reconciles ambiguous spends.

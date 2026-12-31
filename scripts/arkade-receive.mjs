@@ -5,12 +5,12 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { ethers } from '/root/nuri-p2p/node_modules/ethers/lib.esm/index.js'
 import { ArkAddress, RestEmulatorProvider } from '@arkade-os/sdk'
-import { CovenantSwapScript, claimSwapScript, findLockups, scriptHashFromPaymentHash } from './packages/solver-app/dist/index.js'
+import { CovenantSwapScript, claimSwapScript, scriptHashFromPaymentHash } from './packages/solver-app/dist/index.js'
 import { evmReceiveRequest, readEvmReceiveQuote } from '@arkade-os/swap/advanced'
 import { openContext } from './nuri-arkade.mjs'
 
 import {
-  V6, USDC, POLLS, POLL_SECONDS, checkCovenantInputs, checkSwap, checkWindows, locked, observePayout,
+  V6, USDC, POLLS, POLL_SECONDS, baseBlock, checkCovenantInputs, checkSwap, checkWindows, locked, observePayout,
   provenLock, refuse as fail, safeMessage, saveNote, units,
 } from '/root/nuri-p2p/src/arkade-safety.mjs'
 
@@ -32,7 +32,7 @@ async function main() {
   const payoutPubkey = hex.encode(await ctx.identity.xOnlyPublicKey())
   const serverKey = ctx.wallet.arkServerPublicKey
   const emulatorPubkey = (await new RestEmulatorProvider('https://emulator.arkade.computer').getInfo()).signerPubkey
-  const tip = (await provider.getBlock('latest')).number
+  const tip = (await baseBlock(provider)).number
   const evmTimeoutBlock = tip + 100_000 // ~5.5 h at 0.2 s blocks
   const preimage = hex.encode(crypto.getRandomValues(new Uint8Array(32)))
   const paymentHash = hex.encode(sha256(Buffer.from(preimage, 'hex')))
@@ -78,6 +78,14 @@ async function main() {
     },
   })
   const pkScript = hex.encode(script.pkScript)
+  const indexer = ctx.wallet.indexerProvider
+  if (typeof indexer?.getVtxos !== 'function') fail('Arkade spend state unavailable')
+  const readPayout = async () => {
+    // The pinned SDK walks every page when no page options are supplied.
+    const { vtxos, page } = await indexer.getVtxos({ scripts: [pkScript], spendableOnly: true })
+    if (!Array.isArray(vtxos) || page) fail('incomplete Arkade payout read')
+    return vtxos
+  }
   const address = script.address(ctx.hrp, serverKey).encode()
   if (address !== p.lockup_address) fail('the solver address does not match our own derivation — refusing to lock')
   say('covenant matches:', address)
@@ -105,9 +113,8 @@ async function main() {
     getAddress: () => wallet.getAddress(),
     async sendTransaction(tx) {
       if (!Number.isSafeInteger(tx.nonce) || tx.nonce < 0) fail('invalid funding nonce')
-      const { tip } = await authorize()
-      return wallet.sendTransaction({ ...tx, chainId: 8453,
-        maxFeePerGas: tip.baseFeePerGas * 2n, maxPriorityFeePerGas: tip.baseFeePerGas / 10n })
+      const { fees } = await authorize()
+      return wallet.sendTransaction({ ...tx, chainId: 8453, ...fees })
     },
   }
   if (approve) {
@@ -124,17 +131,18 @@ async function main() {
 
   let observed, outputs
   for (let i = 0; i < POLLS.receive; i++) {
-    const found = await findLockups(ctx, pkScript)
-    const tip = await provider.getBlock('latest')
-    checkWindows(note, 'receive', tip, Math.floor(Date.now() / 1000), false)
+    const found = await readPayout()
+    const tip = await baseBlock(provider)
+    checkWindows(note, 'receive', tip, Date.now(), false)
     observed = observePayout(found, note, tip, observed)
     if (observed?.ready) {
       const fresh = await checkSwap(provider, note, 'receive', wallet.address, { funding: false })
       if (await provenLock(provider, key, fresh.tip, note)) {
-        const current = await findLockups(ctx, pkScript)
-        checkWindows(note, 'receive', fresh.tip, Math.floor(Date.now() / 1000), false)
+        const current = await readPayout()
+        checkWindows(note, 'receive', fresh.tip, Date.now(), false)
         if (!observePayout(current, note, fresh.tip, observed)?.ready) fail('Arkade payout changed')
-        outputs = current
+        const [{ txid, vout, value, createdAt, expiresAt }] = current
+        outputs = [{ txid, vout, value, createdAt, expiresAt: Math.floor(expiresAt.getTime() / 1000) }]
         break
       }
     }

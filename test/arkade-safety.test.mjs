@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { MaxUint256, ZeroAddress, ZeroHash, keccak256, sha256, toBeHex, toQuantity } from "ethers";
 import { swapKey, swapKeyV3, swapValues } from "../src/evm-htlc.mjs";
 import {
-  V6, USDC, checkCovenantInputs, checkSwap, checkWindows, locked, lockTerms, observationPolicy,
+  V6, USDC, baseBlock, checkCovenantInputs, checkSwap, checkWindows, locked, lockTerms, observationPolicy,
   observePayout, provenLock, safeMessage, saveNote, swap, units, verifyDeployment,
 } from "../src/arkade-safety.mjs";
 
@@ -17,7 +17,8 @@ const vector = proof.keyVector.inputs;
 const legacy = "0xfbee5e83991586b683761286ea11166519d289972bb6dc2aa3c7d2e44348f0c4";
 const key6 = "0x968afdaaef2e75c40e54079c69c8f1613bb94af6fc95ca4272211a6c96dac895";
 const now = Math.floor(Date.now() / 1000);
-const tip = { number: 78_000_000, timestamp: now };
+const nowMs = now * 1000;
+const tip = { number: 78_000_000, timestamp: now, timestampMs: nowMs };
 const preimage = "ab".repeat(32);
 const note = {
   evmContract: V6, token: USDC, evmAmount: "160000", preimage,
@@ -25,7 +26,7 @@ const note = {
   evmTimeoutBlock: tip.number + 100_000, refundLocktime: now + 32_200, validUntil: now + 900,
   minConfirmations: 151, minAgeSeconds: 30,
 };
-const receive = { ...note, refundLocktime: now + 12000, toAmountSats: 350 };
+const receive = { ...note, pkScript: "5120" + "22".repeat(32), refundLocktime: now + 12000, toAmountSats: 350 };
 const { lock } = lockTerms(note, "send", vector.claim);
 const key = swapKey(lock, 6);
 const word = (n) => toBeHex(n, 32);
@@ -35,13 +36,26 @@ function rpc(o = {}) {
   return {
     calls,
     getCode: async (account) => account === V6 ? (o.code ?? runtime) : (o.tokenCode ?? "0x01"),
-    getBlock: async (tag) => tag === "latest" ? tip : (o.noBlock ? null : { number: tag, timestamp: now - (o.age ?? 30) }),
     async send(method, params) {
       if (method === "eth_chainId") return o.chain ?? "0x2105";
+      const past = nowMs - (o.age ?? 30) * 1000;
+      if (method === "eth_getBlockByNumber") {
+        const [tag, full] = params;
+        assert.equal(full, false);
+        if (tag !== "latest" && o.noBlock) return null;
+        const ms = tag === "latest" ? nowMs : past;
+        return { number: tag === "latest" ? toQuantity(tip.number) : tag,
+          timestamp: toQuantity(Math.floor(ms / 1000)), timestampMs: toQuantity(ms),
+          baseFeePerGas: toQuantity(5_000_000), ...o.header };
+      }
       assert.equal(method, "eth_call");
       const [{ to, data }, tag] = params;
       assert.ok(!data.includes(preimage));
       if (to === USDC && data === "0x313ce567") return o.decimals ?? word(6);
+      if (to === "0x4200000000000000000000000000000000000030") {
+        assert.equal(data, "0x5745a677");
+        return Number(tag) === tip.number ? o.clock ?? word(nowMs) : o.probeClock ?? word(past);
+      }
       assert.equal(to, V6);
       const { name, args } = swap.parseTransaction({ data });
       calls.push({ name, args, tag });
@@ -92,7 +106,7 @@ test("v6 verifies live chain, runtime, version, USDC and the exact six public fi
     v => typeof v === "number" ? BigInt(v) : v));
   for (const change of [
     { chain: "0x1" }, { chain: "" }, { code: "0xaabb" }, { code: "0x" }, { version: word(3) },
-    { version: word(262) }, { version: "0x" }, { tokenCode: "0x" }, { decimals: word(18) },
+    { version: word(262) }, { version: "0x" }, { tokenCode: "0x" }, { tokenCode: "0x0000" }, { decimals: word(18) },
     { decimals: "0x06" }, { key: swapKey(lock, 3) }, { key: ZeroHash }, { key: "0x" },
   ]) await assert.rejects(verifyDeployment(rpc(change), lock));
   // An internally consistent v3 answer must still fail the v6 identity check.
@@ -149,7 +163,8 @@ test("a local floor is mandatory independently in each direction and historical 
     assert.equal((await checkSwap(healthy, n, direction, who, min)).key, key);
     assert.ok(healthy.calls.some(c => c.name === "version" && c.tag === toQuantity(tip.number - 150)));
     for (const bad of [{ pruned: true }, { before: word(0) }, { after: word(1) }, { noBlock: true },
-      { probeVersion: word(0) }, { history: "0x" }, { history: word(1) }, { age: 0 }, { age: -3 }]) {
+      { probeVersion: word(0) }, { history: "0x" }, { history: word(1) }, { age: 0 }, { age: -3 },
+      { age: 29 }, { probeClock: word(nowMs) }, { probeClock: word(0) }]) {
       await assert.rejects(checkSwap(rpc({ history: word(0), ...bad }), n, direction, who, min), /historical/);
     }
   }
@@ -157,8 +172,27 @@ test("a local floor is mandatory independently in each direction and historical 
   await assert.rejects(checkSwap(rpc(), { ...note, evmSwapKey: swapKey(lock, 3) }, "send", vector.claim, { funding: false }), /saved/);
 });
 
+test("Base block phase must agree with the seconds header and a tagged BaseTime read", async () => {
+  assert.equal((await baseBlock(rpc())).timestampMs, nowMs);
+  for (const header of [{ timestampMs: undefined }, { timestampMs: "0x" }, { timestampMs: toQuantity(nowMs + 1) },
+    { timestamp: toQuantity(now - 1) }, { number: undefined }]) {
+    await assert.rejects(baseBlock(rpc({ header })), /Base/);
+  }
+  for (const clock of [word(nowMs + 200), "0x", word(0)])
+    await assert.rejects(baseBlock(rpc({ clock })));
+});
+
+test("Base fee must cover the network floor without overflowing the explicit cap", async t => {
+  t.mock.method(Date, "now", () => nowMs);
+  const check = baseFeePerGas => checkSwap(rpc({ history: word(0), header: { baseFeePerGas } }),
+    note, "send", vector.claim, { minimum: "1" });
+  assert.deepEqual((await check("0x4c4b40")).fees, { maxFeePerGas: 10_000_000n, maxPriorityFeePerGas: 500_000n });
+  for (const bad of [null, undefined, "0x0", "0x1", "0x4c4b3f", "0xz", 5_000_000, toQuantity(MaxUint256)])
+    await assert.rejects(check(bad), /Base fee/);
+});
+
 test("order margin includes equality, conservative fractions, both clocks and remaining claim time", () => {
-  const check = (n, d, override, margin = "7200") => checkWindows({ ...n, ...override }, d, tip, now, true, margin);
+  const check = (n, d, override, margin = "7200") => checkWindows({ ...n, ...override }, d, tip, nowMs, true, margin);
   check(note, "send", {});
   check(receive, "receive", { refundLocktime: now + 12800 });
   assert.throws(() => check(note, "send", { evmTimeoutBlock: note.evmTimeoutBlock + 1 }), /margin/);
@@ -172,19 +206,20 @@ test("order margin includes equality, conservative fractions, both clocks and re
   assert.throws(() => check(receive, "receive", { refundLocktime: now + 1799 }), /claim window/);
   assert.throws(() => check(note, "send", { evmTimeoutBlock: tip.number }), /expired/);
   for (const timestamp of [undefined, now - 6, now + 1])
-    assert.throws(() => checkWindows(note, "send", { ...tip, timestamp }, now, true), /tip/);
+    assert.throws(() => checkWindows(note, "send", { ...tip, timestamp }, nowMs, true), /tip/);
 });
 
 test("recorded Base lock headers pass at exactly the solver margin, never a full second over", () => {
-  for (const [direction, number, timestamp, evmTimeoutBlock, refundLocktime] of [
-    ["send", 77234677, 1798637311, 79655386, 1799249689],
-    ["send", 77311447, 1798652665, 79732165, 1799265045], // last block before lock
-    ["send", 77311448, 1798652665, 79732165, 1799265045],
-    ["receive", 77349235, 1798660222, 77449227, 1798673021],
+  for (const [direction, number, timestampMs, evmTimeoutBlock, refundLocktime] of [
+    ["send", 77234677, 1798637311000, 79655386, 1799249689],
+    ["send", 77311447, 1798652665000, 79732165, 1799265045], // last block before lock
+    ["send", 77311448, 1798652665200, 79732165, 1799265045],
+    ["receive", 77349235, 1798660222600, 77449227, 1798673021],
   ]) {
+    const timestamp = Math.floor(timestampMs / 1000);
     const terms = { ...note, evmTimeoutBlock, refundLocktime, validUntil: timestamp + 900 };
     const check = (change, margin = "7200", funding = true) =>
-      checkWindows({ ...terms, ...change }, direction, { number, timestamp }, timestamp, funding, margin);
+      checkWindows({ ...terms, ...change }, direction, { number, timestamp, timestampMs }, timestampMs, funding, margin);
     check({});
     check({}, "7200", false);
     assert.throws(() => check({}, "7201"), /margin/);
@@ -195,23 +230,38 @@ test("recorded Base lock headers pass at exactly the solver margin, never a full
   }
 });
 
+test("adjacent real Base phases give the same 7199.2 s margin before and after the receive lock", () => {
+  const terms = { ...receive, evmTimeoutBlock: 77449228, refundLocktime: 1798673022, validUntil: 1798661122 };
+  for (const [number, timestampMs] of [[77349232, 1798660222000], [77349233, 1798660222200],
+    [77349235, 1798660222600], [77349257, 1798660227000], [77349258, 1798660227200]]) {
+    const header = { number, timestampMs, timestamp: Math.floor(timestampMs / 1000) };
+    const time = (header.timestamp + 1) * 1000;
+    for (const funding of [true, false]) {
+      checkWindows(terms, "receive", header, time, funding);
+      assert.throws(() => checkWindows({ ...terms, refundLocktime: 1798673023 },
+        "receive", header, time, funding), /margin/);
+    }
+    assert.throws(() => checkWindows(terms, "receive", { ...header, timestampMs: undefined }, time, true), /tip/);
+  }
+});
+
 test("five seconds of accepted tip lag cannot create a margin or a claim window", () => {
-  const stale = { ...tip, timestamp: now - 5 };
+  const stale = { ...tip, timestamp: now - 5, timestampMs: nowMs - 5000 };
   const advanced = { ...tip, number: tip.number + 25 };
   const tightReceive = { ...receive, refundLocktime: now + 12800 };
   const tightSend = { ...note, evmTimeoutBlock: tip.number + 9000 };
-  checkWindows(tightReceive, "receive", tip, now, true);
-  checkWindows(tightSend, "send", tip, now, false);
+  checkWindows(tightReceive, "receive", tip, nowMs, true);
+  checkWindows(tightSend, "send", tip, nowMs, false);
   for (const header of [stale, advanced]) {
-    assert.throws(() => checkWindows(tightReceive, "receive", header, now, true), /margin/);
-    assert.throws(() => checkWindows(tightSend, "send", header, now, false), /claim window/);
+    assert.throws(() => checkWindows(tightReceive, "receive", header, nowMs, true), /margin/);
+    assert.throws(() => checkWindows(tightSend, "send", header, nowMs, false), /claim window/);
   }
-  checkWindows({ ...tightSend, evmTimeoutBlock: tip.number + 9025 }, "send", stale, now, false);
-  assert.throws(() => checkWindows({ ...note, refundLocktime: now + 32199 }, "send", stale, now, true), /margin/);
+  checkWindows({ ...tightSend, evmTimeoutBlock: tip.number + 9025 }, "send", stale, nowMs, false);
+  assert.throws(() => checkWindows({ ...note, refundLocktime: now + 32199 }, "send", stale, nowMs, true), /margin/);
 });
 
 test("budget both sequential receive observations against polling, validity and claim time", () => {
-  const check = changes => checkWindows({ ...receive, ...changes }, "receive", tip, now, true);
+  const check = changes => checkWindows({ ...receive, ...changes }, "receive", tip, nowMs, true);
   const slow = { minConfirmations: 2501, minAgeSeconds: 500 };
   assert.throws(() => check(slow), /polling/);
   assert.throws(() => check({ ...slow, validUntil: now + 5000 }), /polling/);
@@ -219,18 +269,18 @@ test("budget both sequential receive observations against polling, validity and 
   assert.throws(() => check({ ...medium, refundLocktime: now + 2085 }), /claim window/);
   assert.throws(() => check({ ...medium, validUntil: now + 570 }), /quote/);
   check({ ...medium, validUntil: now + 571, refundLocktime: now + 2370 });
-  checkWindows({ ...note, ...slow }, "send", tip, now, true);
+  checkWindows({ ...note, ...slow }, "send", tip, nowMs, true);
   assert.throws(() => checkWindows({ ...note, minConfirmations: 4801, validUntil: now + 5000 },
-    "send", tip, now, true), /polling/);
+    "send", tip, nowMs, true), /polling/);
 });
 
 test("observation and inclusion must still fit after approval, expired quotes do not block safe disclosure", () => {
   const n = { ...receive, validUntil: now + 197 };
-  checkWindows(n, "receive", tip, now, true);
-  assert.throws(() => checkWindows(n, "receive", tip, now + 1, true), /quote expires/);
-  checkWindows(n, "receive", { ...tip, timestamp: now + 100 }, now + 100, false);
-  assert.throws(() => checkWindows({ ...n, refundLocktime: now + 1799 }, "receive", tip, now, false), /claim window/);
-  assert.throws(() => checkWindows({ ...note, validUntil: now + 1 }, "send", tip, now, true));
+  checkWindows(n, "receive", tip, nowMs, true);
+  assert.throws(() => checkWindows(n, "receive", tip, nowMs + 1000, true), /quote expires/);
+  checkWindows(n, "receive", { ...tip, timestamp: now + 100, timestampMs: nowMs + 100000 }, nowMs + 100000, false);
+  assert.throws(() => checkWindows({ ...n, refundLocktime: now + 1799 }, "receive", tip, nowMs, false), /claim window/);
+  assert.throws(() => checkWindows({ ...note, validUntil: now + 1 }, "send", tip, nowMs, true));
   for (const bad of [{ minConfirmations: 3 }, { minAgeSeconds: -1 }, { minConfirmations: undefined }, { minAgeSeconds: 0.1 }])
     assert.throws(() => observationPolicy({ ...note, ...bad }));
   assert.deepEqual(observationPolicy({ minConfirmations: 3, minAgeSeconds: 0 }), { depth: 151, age: 30 });
@@ -239,35 +289,44 @@ test("observation and inclusion must still fit after approval, expired quotes do
 test("depth and age require both historical and current state, including on resume", async () => {
   const p = rpc();
   assert.equal(await provenLock(p, key, tip, note), true);
-  assert.deepEqual(p.calls.map(c => c.tag), [toQuantity(tip.number - 150), "latest"]);
-  for (const change of [{ history: word(0) }, { age: 29 }, { latest: word(0) }])
+  assert.deepEqual(p.calls.filter(c => c.name === "swaps" && c.args[0] === key).map(c => c.tag), [toQuantity(tip.number - 150), "latest"]);
+  for (const change of [{ history: word(0) }, { latest: word(0) }])
     assert.equal(await provenLock(rpc(change), key, tip, note), false);
-  for (const change of [{ pruned: true }, { noBlock: true }, { history: "0x" }, { latest: word(2) }])
+  for (const change of [{ pruned: true }, { noBlock: true }, { history: "0x" }, { latest: word(2) },
+    { age: 29 }, { before: word(0) }, { probeClock: word(nowMs) }])
     await assert.rejects(provenLock(rpc(change), key, tip, note));
   const stronger = { ...note, minConfirmations: 201, minAgeSeconds: 40 };
-  assert.equal(await provenLock(rpc({ age: 39 }), key, tip, stronger), false);
+  await assert.rejects(provenLock(rpc({ age: 39 }), key, tip, stronger), /historical/);
   const q = rpc({ age: 40 });
   assert.equal(await provenLock(q, key, tip, stronger), true);
-  assert.equal(q.calls[0].tag, toQuantity(tip.number - 200));
+  assert.equal(q.calls.find(c => c.name === "swaps" && c.args[0] === key).tag, toQuantity(tip.number - 200));
 });
 
 test("receive requires the same exact spendable outpoint across the whole observation window", () => {
-  const out = { txid: "cc".repeat(32), vout: 0, value: 350, createdAt: new Date(now * 1000), expiresAt: now + 999 };
+  const out = { txid: "cc".repeat(32), vout: 0, value: 350, createdAt: new Date(nowMs),
+    expiresAt: new Date(nowMs + 999000), script: receive.pkScript, isSpent: false,
+    isSwept: false, isUnrolled: false, spentBy: "", isPreconfirmed: true, status: { confirmed: false } };
   const first = observePayout([out], receive, tip);
   assert.equal(first.ready, false);
-  const next = { number: tip.number + 150, timestamp: now + 30 };
+  const next = { number: tip.number + 150, timestamp: now + 30, timestampMs: nowMs + 30000 };
   assert.ok(observePayout([out], receive, next, first).ready);
   assert.ok(!observePayout([out], receive, { ...next, number: tip.number + 149 }, first).ready);
-  assert.ok(!observePayout([out], receive, { ...next, timestamp: now + 29 }, first).ready);
+  assert.ok(!observePayout([out], receive, { ...next, timestamp: now + 29, timestampMs: nowMs + 29000 }, first).ready);
   const old = { ...out, createdAt: new Date((now - 100) * 1000) };
   const oldFirst = observePayout([old], receive, tip);
-  assert.ok(!observePayout([old], receive, { ...next, timestamp: now + 29 }, oldFirst).ready);
+  assert.ok(!observePayout([old], receive, { ...next, timestamp: now + 29, timestampMs: nowMs + 29000 }, oldFirst).ready);
   const recent = { ...out, createdAt: new Date((now + 1) * 1000) };
   assert.ok(!observePayout([recent], receive, next, observePayout([recent], receive, tip)).ready);
   assert.ok(!observePayout([{ ...out, vout: 1 }], receive, next, first).ready);
   assert.equal(observePayout([], receive, next, first), null);
+  for (const change of [{ txid: "0".repeat(64) }, { txid: [out.txid] }, { vout: 2 ** 32 }, { vout: -1 }, { vout: 1.5 },
+    { script: undefined }, { script: "5120" + "33".repeat(32) }, { isSpent: true }, { isSpent: undefined },
+    { isSwept: true }, { isSwept: undefined }, { isUnrolled: true }, { isUnrolled: undefined }, { spentBy: out.txid },
+    { settledBy: out.txid }, { assets: {} }]) {
+    assert.throws(() => observePayout([{ ...out, ...change }], receive, next, first), /unusable/);
+  }
   for (const bad of [[out, out], [{ ...out, value: 349 }], [{ ...out, createdAt: undefined }],
-    [{ ...out, expiresAt: now + 60 }], [{ ...out, assets: [{}] }]])
+    [{ ...out, expiresAt: new Date(nowMs + 60000) }], [{ ...out, assets: [{}] }]])
     assert.throws(() => observePayout(bad, receive, next, first));
 });
 

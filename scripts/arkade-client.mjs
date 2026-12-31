@@ -19,7 +19,7 @@ import { openContext } from './nuri-arkade.mjs'  // from the same checkout
 // in the pinned solver checkout before it is run.
 import { verifyArkadeRfqQuote } from '/root/nuri-p2p/src/arkade-quote.mjs'
 import {
-  V6, USDC, POLLS, POLL_SECONDS, checkCovenantInputs, checkSwap, checkWindows, locked, provenLock,
+  V6, USDC, POLLS, POLL_SECONDS, checkCovenantInputs, checkSwap, checkWindows, locked, observedSince, provenLock,
   refuse as fail, safeMessage, saveNote, sats, units,
 } from '/root/nuri-p2p/src/arkade-safety.mjs'
 import { requestRfqQuote } from '/root/nuri-p2p/src/arkade-rfq-nostr.mjs'
@@ -34,17 +34,22 @@ const notePath = (note) => `${NOTE_DIR}/arkade-swap-${note.paymentHash.slice(0, 
 // the provider to estimate a claim (the calldata already reveals the secret).
 const claim = async (note, wallet) => {
   const provider = wallet.provider
+  // Never reuse a prior run's observation. A recent tagged read can mirror
+  // latest even when the endpoint serves the older public control correctly.
+  let first
   for (let i = 0; i < POLLS.send; i++) {
     if (await locked(provider, note.evmSwapKey)) {
       // Resolve the nonce before the final identity, depth and window checks.
       const nonce = await wallet.getNonce('pending')
       if (!Number.isSafeInteger(nonce) || nonce < 0) fail('invalid claim nonce')
-      const { key, tip, data } = await checkSwap(provider, note, 'send', wallet.address, { funding: false })
-      if (await provenLock(provider, key, tip, note)) {
-        checkWindows(note, 'send', tip, Math.floor(Date.now() / 1000), false)
+      const { key, tip, data, fees } = await checkSwap(provider, note, 'send', wallet.address, { funding: false })
+      // Tip lag at first sighting must not count towards our observation time.
+      first ??= { number: tip.number, timestampMs: Date.now() }
+      const observed = observedSince(first, tip, note)
+      if (observed && await provenLock(provider, key, tip, note)) {
+        checkWindows(note, 'send', tip, Date.now(), false)
         const tx = await wallet.sendTransaction({
-          to: V6, data, nonce, chainId: 8453, gasLimit: 250000,
-          maxFeePerGas: tip.baseFeePerGas * 2n, maxPriorityFeePerGas: tip.baseFeePerGas / 10n,
+          to: V6, data, nonce, chainId: 8453, gasLimit: 250000, ...fees,
         })
         say('claim tx', tx.hash)
         const { waitForReceipt } = await import('/root/nuri-p2p/src/fill.mjs')
@@ -52,7 +57,8 @@ const claim = async (note, wallet) => {
         if (receipt.status !== 1) fail('the claim reverted')
         return receipt
       }
-    }
+      if (observed) first = undefined
+    } else first = undefined
     if (i % 12 === 0) say('waiting for the solver lock, depth and age...', i * POLL_SECONDS, 's')
     await sleep(POLL_SECONDS * 1000)
   }
@@ -190,7 +196,7 @@ async function main() {
   saveNote(noteFile, note)
   say('recovery note written before funding:', noteFile)
 
-  checkWindows(note, 'send', tip, Math.floor(Date.now() / 1000), true)
+  checkWindows(note, 'send', tip, Date.now(), true)
   note.fundTxid = await ctx.wallet.send({ address: covenantAddress, amount: AMOUNT })
   saveNote(noteFile, note)
   say('funded', AMOUNT, 'sats:', note.fundTxid)

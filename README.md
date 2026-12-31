@@ -66,9 +66,10 @@ Early refunds and wrong-secret claims are refused by the network. Proof: `proofs
 - **Arkade clients** now require a local output floor, verify the Base v6 deployment and exact key,
   and check both refund windows and lock history. These changes have offline coverage only.
   **Receive funding is disabled by default**, including receive rounds in an alternating flow.
-  Setting `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` explicitly accepts repeated spendability
-  and age. Base progress proves no confirmation depth for an Arkade payout. A depth proof
-  requires a change to the pinned SDK outside this repository.
+  Setting `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` accepts the indexer's repeated reports of
+  an unspent, unswept output for the exact covenant. The client checks its age and outpoint
+  again before claiming. These reports cannot prove spendability or confirmation depth
+  independently. A depth proof requires a change to the pinned SDK outside this repository.
   [Setup, limits and review commands](docs/arkade-swap.md#client-checks-and-limits).
 - **Public discovery for Arkade: not proven.** Both swaps used a local HTTP RFQ — no Nostr card,
   no relay.

@@ -12,7 +12,8 @@ function run(client, scenario, dir, ...args) {
   const result = spawnSync(process.execPath, ["--no-warnings", "--experimental-loader", "./test/helpers/arkade-loader.mjs",
     "scripts/arkade-" + client + ".mjs", ...args], { env, encoding: "utf8", timeout: 10000 });
   const log = result.stdout + result.stderr;
-  assert.equal(result.status, scenario === "complete" ? 0 : 1, log);
+  const success = ["complete", "mapping-latest", "phase", "interrupted"].includes(scenario);
+  assert.equal(result.status, success ? 0 : scenario === "mapping-zero" ? 4 : 1, log.slice(-1300));
   assert.doesNotMatch(log, /provider-marker|signed-marker/);
   return log;
 }
@@ -27,10 +28,12 @@ for (const client of ["client", "receive"]) {
   test(client + " refuses before wallet calls on wrong or unreadable identity or absent floor", t => {
     const dir = notes(t);
     for (const [scenario, reason] of [["wrong", /wrong Base chain/], ["offline", /external error/],
-      ["zeros", /cannot verify historical/], ["future", /cannot verify historical/], ["missing", /minimum/]]) {
+      ["zeros", /cannot verify historical/], ["future", /cannot verify historical/], ["missing", /minimum/],
+      ["recent-fallback", /cannot verify historical/], ["short-interval", /cannot verify historical/],
+      ["zero-token", /wrong USDC/], ["zero-fee", /Base fee/], ["null-fee", /Base fee/], ["no-phase", /Base header/]]) {
       const log = run(client, scenario, dir);
       assert.match(log, reason);
-      if (scenario !== "missing") assert.match(log, /identity read/);
+      if (!["missing", "no-phase"].includes(scenario)) assert.match(log, /identity read/);
       assert.doesNotMatch(log, /WALLET/);
       assert.deepEqual(readdirSync(dir), []);
     }
@@ -55,6 +58,48 @@ for (const client of ["client", "receive"]) {
     }
   });
 }
+
+test("send and resume repeat archive checks and wait for progress despite a recent mapping fallback", t => {
+  assert.match(run("client", "interrupted", notes(t)), /claim time 60\n/);
+  for (const scenario of ["changed", "lost-control", "mapping-latest", "mapping-zero"]) {
+    const dir = notes(t);
+    const first = run("client", scenario, dir);
+    assert.match(first, /WALLET fund saved/);
+    const resumeDir = notes(t);
+    run("client", "valid", resumeDir);
+    const resumed = run("client", scenario, resumeDir, "--resume", join(resumeDir, readdirSync(resumeDir)[0]));
+    for (const log of [first, resumed]) {
+      if (scenario === "mapping-latest") {
+        assert.match(log, /WALLET claim-usdc saved\nclaim time 30\n/);
+      } else {
+        assert.doesNotMatch(log, /WALLET claim/);
+        assert.match(log, scenario === "mapping-zero" ? /lock unproven/ : /cannot verify historical/);
+      }
+    }
+  }
+});
+
+test("unusable fee after funding or approval blocks the next financial signature", t => {
+  for (const client of ["client", "receive"]) {
+    const log = run(client, "fee-after", notes(t));
+    assert.match(log, /missing or unusable Base fee/);
+    assert.deepEqual(log.match(/WALLET .*/g), [client === "client" ? "WALLET fund saved" : "WALLET approve saved"]);
+  }
+});
+
+test("receive validates the final SDK spend state, script and outpoint before releasing the secret", t => {
+  for (const scenario of ["spent", "swept", "unrolled", "script", "txid", "vout"]) {
+    const log = run("receive", scenario, notes(t));
+    assert.match(log, /WALLET lock saved/);
+    assert.match(log, /final payout read\nFAILED: ambiguous or unusable Arkade payout/);
+    assert.doesNotMatch(log, /WALLET claim/);
+  }
+});
+
+test("a one-block receive phase change after locking still reaches the simulated claim", t => {
+  const log = run("receive", "phase", notes(t));
+  assert.deepEqual(log.match(/WALLET .*/g), ["WALLET approve saved", "WALLET lock saved", "WALLET claim-arkade saved"]);
+});
 
 test("receive defaults to refusal without explicit off-chain acceptance and rejects unfinishable waits", t => {
   for (const scenario of ["no-policy", "wrong-policy", "slow"]) {
@@ -94,6 +139,7 @@ for (const flow of ["send", "resume", "receive"]) {
     const log = run(receive ? "receive" : "client", "complete", dir, ...args);
     const ops = receive ? ["approve", "lock", "claim-arkade"] : flow === "resume" ? ["claim-usdc"] : ["fund", "claim-usdc"];
     assert.deepEqual(log.match(/WALLET .*/g), ops.map(op => "WALLET " + op + " saved"));
+    if (!receive) assert.match(log, /claim time 30\n/);
     const files = readdirSync(dir);
     assert.equal(files.length, 1);
     const path = join(dir, files[0]);
