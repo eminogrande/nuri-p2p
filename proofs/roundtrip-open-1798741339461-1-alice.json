@@ -1,0 +1,253 @@
+{
+ "round": 1,
+ "direction": "send",
+ "client": "alice",
+ "solver": "bob",
+ "status": "completed",
+ "preflight": {
+  "priceUnitsPerSat": 491.05839999999995,
+  "sendSats": 330,
+  "expectedUsdcUnits": 162049,
+  "receiveUnits": "164481",
+  "expectedCovenantSats": 334,
+  "usdcMarginBps": 200,
+  "receivePadBps": 150,
+  "baseFeePerGas": 5000000,
+  "lockGasEstEth": 0.000001954275,
+  "claimGasEstEth": 8.2152e-7
+ },
+ "balancesBefore": {
+  "alice": {
+   "evmEth": "0.002245534572204656",
+   "evmUsdcUnits": "926734",
+   "arkadeClientViewSats": 2026,
+   "arkadeSolverViewSats": 2026
+  },
+  "bob": {
+   "evmEth": "0.000602228498843132",
+   "evmUsdcUnits": "488055",
+   "arkadeClientViewSats": 995,
+   "arkadeSolverViewSats": 995
+  }
+ },
+ "projectedBalances": {
+  "client": {
+   "clientView": 1696,
+   "solverView": 2026,
+   "usdc": 1088783,
+   "eth": 0.002244713052204656
+  },
+  "solver": {
+   "clientView": 995,
+   "solverView": 1325,
+   "usdc": 326006,
+   "eth": 0.000600274223843132
+  }
+ },
+ "projectedShortfall": [],
+ "clientEnv": {
+  "NURI_MIN_USDC_UNITS": "160428",
+  "SOLVER_NOSTR_PUBKEY": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+  "NOSTR_RELAY": "ws://127.0.0.1:7777",
+  "SOLVER_CONFIG": "/root/nuri-p2p/swaps/solver-alice.config.json"
+ },
+ "openRfq": {
+  "relay": "ws://127.0.0.1:7777",
+  "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  "bidsUntil": 1798741349,
+  "verifiedAt": 1798741349,
+  "client": {
+   "pubkey": "7b8aa5482ae8fea0dfc11a408557c1b1d4eeae49fe3c30c0f3e628f3746351e9"
+  },
+  "open": {
+   "id": "56f836888a278a4612025cabc0a3644fb0c294f9e4b29c28ab6bb05b53189a19",
+   "created_at": 1798741344,
+   "tags": [
+    [
+     "t",
+     "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+    ]
+   ],
+   "payload": {
+    "v": 1,
+    "type": "rfq_open",
+    "open_id": "f6d72f2b44265fe1bd6ee1bd0e4038b969f214f7cc065dc8b5faf899a93ca09c",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amount_side": "from",
+    "amount": "330",
+    "bids_until": 1798741349
+   },
+   "checks": {
+    "signed": true,
+    "kind": true,
+    "fresh_key_is_author": true,
+    "no_recipient": true,
+    "topic_is_pair": true,
+    "content_is_rfq_open": true,
+    "no_secret_fields": true
+   }
+  },
+  "bids": [
+   {
+    "id": "d21e808e4a72eafa28a53ff9db128702f3a5186a029860dc7b305ec6c08443b7",
+    "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+    "openId": "f6d72f2b44265fe1bd6ee1bd0e4038b969f214f7cc065dc8b5faf899a93ca09c",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amountSide": "from",
+    "fromAmount": "330",
+    "toAmount": "162049",
+    "validUntil": 1798741379,
+    "best": true,
+    "cardVerified": true,
+    "checks": {
+     "signature": "ok",
+     "kind_24859": "ok",
+     "author_is_bid_solver": "ok",
+     "p_tag_is_client_author": "ok",
+     "e_tag_is_open_event": "ok",
+     "payload_matches_parse": "ok",
+     "valid_until": "ok",
+     "card": "ok",
+     "not_self": "ok",
+     "requested_solver": "ok",
+     "minimum": "ok"
+    }
+   },
+   {
+    "id": "43a506614fceb5c695556e6ff735906769f4c6c5931e914b7ed4b13a46363394",
+    "solverPubkey": "f16cb845e1bd40a7fcc2be0d8488479fdb1e8c7a6759723d3137b120e371a319",
+    "openId": "f6d72f2b44265fe1bd6ee1bd0e4038b969f214f7cc065dc8b5faf899a93ca09c",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amountSide": "from",
+    "fromAmount": "330",
+    "toAmount": "162049",
+    "validUntil": 1798741379,
+    "best": false,
+    "cardVerified": true,
+    "checks": {
+     "signature": "ok",
+     "kind_24859": "ok",
+     "author_is_bid_solver": "ok",
+     "p_tag_is_client_author": "ok",
+     "e_tag_is_open_event": "ok",
+     "payload_matches_parse": "ok",
+     "valid_until": "ok",
+     "card": "ok",
+     "not_self": "refused",
+     "requested_solver": "refused",
+     "minimum": "ok"
+    }
+   }
+  ],
+  "rankedBest": "d21e808e4a72eafa28a53ff9db128702f3a5186a029860dc7b305ec6c08443b7",
+  "ok": true,
+  "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+  "minimum": "160428",
+  "rfqId": "3b0c409ae86d657e587d9f4fc6c5bcf52f81d31a5d915e67b6253723ebe2c95b"
+ },
+ "quote": {
+  "fromAmount": 330,
+  "toAmount": "162049",
+  "toAmountSats": null,
+  "refundLocktime": 1799353733,
+  "evmTimeoutBlock": 80175604,
+  "validUntil": 1798742249,
+  "minConfirmations": 151,
+  "minAgeSeconds": 30,
+  "evmSwapKey": "0x17d010f0f92fb9d8ac612fe8d4c725e86c515faba35e3ce78360a57a508344b0",
+  "policy": "the solver quotes 151 confirmations and 30 s of lock age; the fixed clients refuse anything else"
+ },
+ "margins": {
+  "arkadeRefundWindowSeconds": 612384,
+  "evmTimeoutBlocks": 2420733,
+  "evmTimeoutSecondsApprox": 605183.25,
+  "quoteValidForSeconds": 900,
+  "observedAt": "2026-12-31T18:22:29.805Z"
+ },
+ "clientLog": "<live repo>/swaps/roundtrip-logs/roundtrip-open-1798741339461-1-alice.log",
+ "clientExitCode": 0,
+ "paymentHash": "97c2f33a1e8279b0bea309c379bc4add3e306c763b9f033dc18715a4314804e3",
+ "rfqId": "3b0c409ae86d657e587d9f4fc6c5bcf52f81d31a5d915e67b6253723ebe2c95b",
+ "sats": 330,
+ "usdcUnits": "162049",
+ "swapProof": "arkade-swap-97c2f33a1e82.json",
+ "solverEvidence": {
+  "id": "ae826e34-f286-4122-85fe-b6410eb8c8c0",
+  "finalState": "claimed",
+  "row": {
+   "rfq_id": "3b0c409ae86d657e587d9f4fc6c5bcf52f81d31a5d915e67b6253723ebe2c95b",
+   "payment_hash": "97c2f33a1e8279b0bea309c379bc4add3e306c763b9f033dc18715a4314804e3",
+   "provider_pubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+   "evm_lock_txid": "0x5b714adfbaabd1eab6e5626519bdff76d6f5e8692f5068595c4dc17e96c04aac",
+   "evm_claim_txid": null,
+   "evm_refund_txid": null,
+   "claim_ark_txid": "c4fc29335a6cc1deab002bea564848156ed869474c85c293ff8269ca621bc58c",
+   "refund_ark_txid": null,
+   "refund_outcome": null
+  },
+  "events": [
+   {
+    "at": "2026-12-31T18:22:29.000Z",
+    "from": null,
+    "to": "quoted"
+   },
+   {
+    "at": "2026-12-31T18:22:31.000Z",
+    "from": "quoted",
+    "to": "locking_evm"
+   },
+   {
+    "at": "2026-12-31T18:23:03.000Z",
+    "from": "locking_evm",
+    "to": "awaiting_claim"
+   },
+   {
+    "at": "2026-12-31T18:23:40.000Z",
+    "from": "awaiting_claim",
+    "to": "claiming"
+   },
+   {
+    "at": "2026-12-31T18:23:41.000Z",
+    "from": "claiming",
+    "to": "claimed"
+   }
+  ]
+ },
+ "receipts": {
+  "baseLock": {
+   "tx": "0x5b714adfbaabd1eab6e5626519bdff76d6f5e8692f5068595c4dc17e96c04aac",
+   "status": 1,
+   "blockNumber": 77754885,
+   "gasUsed": "78836",
+   "from": "0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa"
+  },
+  "baseClaim": {
+   "tx": "0x24b1896a0776e9a532d60db1e5c5ff048e2faa8b71e3843898e04e5d03cb3596",
+   "status": 1,
+   "blockNumber": 77755065,
+   "gasUsed": "54768",
+   "from": "0x01735e2D0d52C57434c1119Bb3D3e9b6574F8843"
+  }
+ },
+ "arkade": {
+  "covenantFund": "4e8c5224d648a99d8b9d391d2ace408874013e5bd8a7e5356b72f58a1972562d",
+  "solverClaim": "c4fc29335a6cc1deab002bea564848156ed869474c85c293ff8269ca621bc58c",
+  "covenantAddress": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameeaw9upw3re38pzu2k9eym7gsxq4ry3kuswd99svvnef6mfxj6v8kt0s8qr"
+ },
+ "lockLive": false,
+ "completedAt": "2026-12-31T18:23:44.828Z",
+ "balancesAfter": {
+  "alice": {
+   "evmEth": "0.002245231056425766",
+   "evmUsdcUnits": "1088783",
+   "arkadeClientViewSats": 1696,
+   "arkadeSolverViewSats": 1696
+  },
+  "bob": {
+   "evmEth": "0.000601418954954612",
+   "evmUsdcUnits": "326006",
+   "arkadeClientViewSats": 995,
+   "arkadeSolverViewSats": 1325
+  }
+ }
+}

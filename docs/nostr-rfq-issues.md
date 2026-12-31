@@ -1,7 +1,9 @@
 # Nostr RFQ: issues after the review round
 
 Reviewed by 11 workers (one per issue) against the pinned upstream and this repo,
-2026-12-30. The list below is the adjusted version. One goal per issue.
+2026-12-30. The list below records that plan. For the later implementation of
+N1b, N4, N4-s and N5, see [open requests](open-rfq.md). The [D1 proof](../proofs/arkade-receive-de675ba3f6c8.json)
+records the manual funding step.
 
 ## Batch 1 — the two buses meet over Nostr
 
@@ -34,7 +36,6 @@ Reviewed by 11 workers (one per issue) against the pinned upstream and this repo
 | # | issue | why | when |
 |---|---|---|---|
 | N1-d | Discovery client resolves the EVM market via `@arkade-os/solver-discovery` | the pinned client drops EVM markets and the reference card publisher omits them; a local pin is the interim | after upstream fixes the projection or an explicit local-pin decision |
-| N4-s | Solver answers open RFQs in relay mode | split out of N4; the solver-side readiness (relay mode + card with the Base USDC market) is unverified | when the client side lands |
 | N12 | Refund path and reverse direction on mainnet | not proven; needs the observation-lag fix from D1 | after D1 + replay |
 
 Sequencing: Batch 1 (N2+N9, N3, N10, D1), then Batch 2 (N1b, N4, N5), then Batch 3 (N8, N6, N11).

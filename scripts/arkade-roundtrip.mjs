@@ -40,13 +40,23 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { ethers } from '/root/nuri-p2p/node_modules/ethers/lib.esm/index.js'
 import { project } from './arkade-float-model.mjs'
+import { locked, swap, USDC, V6 } from '../src/arkade-safety.mjs'
+import { relayUrl } from '../src/arkade-open-rfq.mjs'
+
+// The two-agent evidence harness pins the expected peer after broadcasting.
+// Standalone --open clients can choose freely among all eligible bids.
+const OPEN = process.argv.includes('--open')
+if (OPEN && !process.argv.includes('--fund') && process.env.DRY_RUN !== '1')
+  throw new Error('use DRY_RUN=1 for preflight, or --open --fund for a live round')
+if (process.argv.includes('--fund') && !OPEN) throw new Error('--fund requires --open')
+const prefix = OPEN ? 'roundtrip-open-' + Date.now() : 'roundtrip'
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const WIRING_FILE = process.env.AGENTS_FILE ?? `${REPO}/scripts/arkade-agents.json`
 const wiring = JSON.parse(readFileSync(WIRING_FILE, 'utf8'))
 const LIVE = process.env.LIVE_REPO ?? wiring.liveRepo
 const SOLVER_DIR = process.env.SOLVER_DIR ?? wiring.solverDir
-const ROUNDS = Number(process.env.ROUNDS ?? '10')
+const ROUNDS = Number(process.env.ROUNDS ?? (OPEN ? '1' : '10'))
 const START_ROUND = Number(process.env.START_ROUND ?? '1')
 const SEND_SATS = Number(process.env.SEND_SATS ?? '330')
 const ROUND_TIMEOUT_MS = Number(process.env.ROUND_TIMEOUT_MS ?? '2700000')
@@ -86,14 +96,28 @@ const plan = process.env.PLAN_JSON
   : Array.from({ length: ROUNDS }, (_, i) => CYCLE[i % CYCLE.length])
 if (plan.length < ROUNDS && !process.env.PLAN_JSON) throw new Error('the plan is shorter than ROUNDS')
 
-// The same RPC the daemons use, so a receipt is not missing just because the
-// public RPC has not caught up.
+// Refuse a stale installed client before it can silently ignore --open.
+async function openSettings(client, solver, dir) {
+  if (!rpcUrlOf(client) || !rpcUrlOf(solver)) throw new Error('missing Base RPC config')
+  const src = dir === 'send' ? 'arkade-client' : 'arkade-receive'
+  const installed = readFileSync(`${SOLVER_DIR}/${wiring.clientScripts[dir]}`)
+  if (!installed.equals(readFileSync(`${REPO}/scripts/${src}.mjs`)) ||
+      !readFileSync(`${SOLVER_DIR}/nuri-open-rfq.mjs`).equals(readFileSync(`${REPO}/scripts/arkade-open-rfq.mjs`)))
+    throw new Error('installed open client differs from this checkout')
+  const { deriveNostrIdentity } = await import(SOLVER_DIR + '/packages/solver-transport/dist/relay/nostr.js')
+  const config = JSON.parse(readFileSync(AGENTS[solver].solverConfig, 'utf8'))
+  const { pubkey } = deriveNostrIdentity(config.rails.arkade.mnemonic, true)
+  if (process.env.SOLVER_NOSTR_PUBKEY !== undefined && process.env.SOLVER_NOSTR_PUBKEY !== pubkey)
+    throw new Error('selected solver differs from the round peer')
+  return { SOLVER_NOSTR_PUBKEY: pubkey, NOSTR_RELAY: relayUrl(process.env.NOSTR_RELAY),
+    SOLVER_CONFIG: AGENTS[client].solverConfig }
+}
+
 const rpcUrlOf = (name) => {
   try { return JSON.parse(readFileSync(AGENTS[name].solverConfig, 'utf8'))?.rails?.evm?.base?.rpcUrl } catch { return null }
 }
 const provider = new ethers.JsonRpcProvider(rpcUrlOf('alice') ?? 'https://base-rpc.publicnode.com', 8453, { staticNetwork: true })
 const usdc = new ethers.Contract(wiring.contract.usdc, ['function balanceOf(address) view returns (uint256)'], provider)
-const v6 = new ethers.Contract(wiring.contract.erc20swapV6, ['function swaps(bytes32) view returns (bool)', 'function version() view returns (uint8)'], provider)
 mkdirSync(LOG_DIR, { recursive: true, mode: 0o700 })
 mkdirSync(`${REPO}/proofs`, { recursive: true })
 
@@ -113,7 +137,7 @@ const arkadeSpendable = (name, side) => {
   const a = AGENTS[name]
   const coins = arkadeCoins(side === 'client' ? a.clientDb : a.solverDb)
   if (!coins) return null
-  return { sats: coins.reduce((x, y) => x + y, 0), coins }
+  return { sats: coins.reduce((x, y) => x + y.value, 0), coins }
 }
 
 const evmBalances = async (name) => {
@@ -161,12 +185,13 @@ const priceUnitsPerSat = async () => {
 
 const runClient = (round, dir, amount, clientName, solverName, env, onSpawn) => new Promise((resolve) => {
   const script = wiring.clientScripts[dir]
-  const logFile = `${LOG_DIR}/round-${round}-${clientName}.log`
+  const logFile = `${LOG_DIR}/${OPEN ? prefix : 'round'}-${round}-${clientName}.log`
   const args = ['--experimental-eventsource', script, String(amount)]
+  if (OPEN) args.push('--open', '--fund')
   say(`round ${round}: node ${args.join(' ')} (cwd ${SOLVER_DIR}, solver ${AGENTS[solverName].url}) -> ${logFile}`)
-  const child = spawn('node', args, {
+  const child = spawn(process.execPath, args, {
     cwd: SOLVER_DIR,
-    env: { ...process.env, SOLVER_URL: AGENTS[solverName].url, NURI_AGENT: clientName, ...env },
+    env: { ...process.env, ...(OPEN ? { BASE_RPC: rpcUrlOf(clientName) } : {}), SOLVER_URL: AGENTS[solverName].url, NURI_AGENT: clientName, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   const out = createWriteStream(logFile)
@@ -176,25 +201,31 @@ const runClient = (round, dir, amount, clientName, solverName, env, onSpawn) => 
   child.stdout.on('data', onData)
   child.stderr.on('data', onData)
   const timer = setTimeout(() => { say(`round ${round}: TIMEOUT after ${ROUND_TIMEOUT_MS}ms, killing the client`); child.kill('SIGKILL') }, ROUND_TIMEOUT_MS)
-  child.on('close', (code) => { clearTimeout(timer); out.end(); resolve({ code, logFile, tail, child }) })
+  child.on('close', (code) => {
+    clearTimeout(timer)
+    out.end(() => resolve({ code, logFile, tail, child }))
+  })
 })
 
 // The note is written BEFORE any funds move. Watching it is the only place
 // where the quoted terms are visible before the round is committed.
 const watchNote = (dir, since, onNote) => {
   const pattern = dir === 'send' ? /^arkade-swap-[0-9a-f]{12}\.json$/ : /^arkade-receive-[0-9a-f]{12}\.json$/
-  const timer = setInterval(() => {
+  const scan = () => {
     try {
       for (const f of readdirSync(`${LIVE}/swaps`)) {
         if (!pattern.test(f)) continue
         const full = `${LIVE}/swaps/${f}`
         if (since.has(f)) continue
+        const note = JSON.parse(readFileSync(full, 'utf8'))
+        if (OPEN && !note.openRfq) continue
         since.add(f)
-        onNote(JSON.parse(readFileSync(full, 'utf8')), full)
+        onNote(note, full)
       }
     } catch { /* the swaps dir is read while the client writes; a miss is retried */ }
-  }, 500)
-  return () => clearInterval(timer)
+  }
+  const timer = setInterval(scan, 500)
+  return () => { clearInterval(timer); if (OPEN) scan() }
 }
 
 const solverRow = (solverName, dir, paymentHash) => {
@@ -205,6 +236,14 @@ const solverRow = (solverName, dir, paymentHash) => {
     if (!row) return null
     const events = db.prepare(`select at, from_state, to_state, detail from ${table}_event where swap_id = ? order by id`).all(row.id)
       .map((e) => ({ at: new Date(e.at * 1000).toISOString(), from: e.from_state, to: e.to_state, detail: e.detail }))
+    if (OPEN) {
+      // Only public transaction identifiers and state transitions leave the
+      // private store. In particular do not serialize raw claim progress.
+      const fields = ['rfq_id', 'payment_hash', 'provider_pubkey', 'evm_lock_txid', 'evm_claim_txid',
+        'evm_refund_txid', 'fund_ark_txid', 'claim_ark_txid', 'refund_ark_txid', 'refund_outcome']
+      return { id: row.id, finalState: row.state, row: Object.fromEntries(fields.map(k => [k, row[k]])),
+        events: events.map(({ at, from, to }) => ({ at, from, to })) }
+    }
     const { preimage, ...rest } = row
     return {
       id: row.id, finalState: row.state, failureReason: row.failure_reason ?? null,
@@ -216,12 +255,14 @@ const solverRow = (solverName, dir, paymentHash) => {
   } finally { db.close() }
 }
 
-const receipt = async (hash) => {
+const receipt = async (hash, event, paymentHash) => {
   if (!hash) return null
-  const r = await provider.getTransactionReceipt(hash)
-  return r
-    ? { tx: hash, status: r.status, blockNumber: r.blockNumber, gasUsed: r.gasUsed.toString(), from: r.from }
-    : { tx: hash, status: null, note: 'no receipt on the public RPC yet' }
+  const r = await provider.getTransactionReceipt(hash).catch(() => null)
+  if (!r) return { tx: hash, status: null, note: 'receipt unavailable' }
+  if (OPEN && !r.logs.some(log => log.address.toLowerCase() === V6.toLowerCase() &&
+      log.topics[0] === swap.getEvent(event).topicHash && log.topics[1] === '0x' + paymentHash))
+    return { tx: hash, status: null, note: 'missing v6 event for this payment hash' }
+  return { tx: hash, status: r.status, blockNumber: r.blockNumber, gasUsed: r.gasUsed.toString(), from: r.from }
 }
 
 // A live entry in swaps(key) means the v6 contract still holds that swap: it
@@ -229,7 +270,7 @@ const receipt = async (hash) => {
 const strandedState = async (note) => {
   if (!note?.evmSwapKey) return null
   try {
-    const live = await v6.swaps(note.evmSwapKey)
+    const live = await locked(provider, note.evmSwapKey)
     if (!live) return null
     return {
       live: true, evmSwapKey: note.evmSwapKey, evmAmount: note.evmAmount ?? null,
@@ -238,7 +279,7 @@ const strandedState = async (note) => {
       evmClaimAddress: note.evmClaimAddress ?? null, contract: wiring.contract.erc20swapV6,
       note: 'the lock is live in the v6 contract; it stays until the timelock lets it be refunded, or until the owner authorises a recovery',
     }
-  } catch (e) { return { live: null, error: e.message } }
+  } catch { return { live: null, error: 'v6 lock state unavailable' } }
 }
 
 const refusalFrom = (tail) => {
@@ -253,7 +294,7 @@ const main = async () => {
     startedAt, repo: REPO, liveRepo: LIVE,
     setup: {
       plan, roundsPlanned: ROUNDS, sendSats: SEND_SATS,
-      transport: 'loopback HTTP POST /v1/swap only; no Nostr relay, no public relay',
+      transport: OPEN ? 'Nostr open RFQ 24860, sealed bids and directed close 24859' : 'loopback HTTP POST /v1/swap only; no Nostr relay, no public relay',
       contract: wiring.contract.erc20swapV6, usdc: wiring.contract.usdc,
       clientScripts: ['nuri-swap.mjs (send, BTC -> USDC)', 'nuri-receive.mjs (receive, USDC -> BTC)'],
       agents: Object.fromEntries(agentNames.map((n) => [n, {
@@ -278,17 +319,38 @@ const main = async () => {
     const record = { round, direction: dir, client: clientName, solver: solverName, status: 'not-started' }
     say(`--- round ${round}: ${dir ?? 'no plan entry'} (${dir === 'send' ? 'BTC -> USDC' : 'USDC -> BTC'}), ${clientName ?? '?'} is the RFQ client, ${solverName ?? '?'} solves`)
 
+    let note = null
+    let noteFile = null
     const stopRound = async (reason, extra = {}) => {
+      if (OPEN && note?.evmSwapKey && record.lockLive === undefined) {
+        const state = await strandedState(note)
+        record.lockLive = state ? state.live : false
+        if (state?.live) summary.stranded = { round, client: clientName, solver: solverName, ...state }
+      }
       record.status = record.status === 'completed' ? record.status : 'failed'
       record.failure = { reason, ...extra }
       summary.rounds.push(record)
       summary.firstFailure = { round, direction: dir, client: clientName, solver: solverName, reason, ...extra }
-      summary.balances.atFailure = compact(await snapshot().catch((e) => ({ error: e.message })))
+      summary.balances.atFailure = await snapshot().then(compact).catch(() => null)
       return false
     }
     if (!step) { await stopRound('the plan has no entry for this round'); break }
 
     // ---- preflight: nothing is signed or sent before this passes -------
+    let openEnv
+    if (OPEN) {
+      if (!['send', 'receive'].includes(dir) || !Object.hasOwn(AGENTS, clientName) || !solverName ||
+          wiring.contract.erc20swapV6 !== V6 || wiring.contract.usdc.toLowerCase() !== USDC) {
+        await stopRound('invalid open plan or contract')
+        break
+      }
+      if (dir === 'receive' && process.env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE !== '1') {
+        await stopRound('receive needs NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1')
+        break
+      }
+      try { openEnv = await openSettings(clientName, solverName, dir) }
+      catch { await stopRound('open deployment, relay, peer or receive policy check failed'); break }
+    }
     const ups = await priceUnitsPerSat()
     const tip = await provider.getBlock('latest')
     const weiPerGas = Number(tip.baseFeePerGas) * 2
@@ -304,7 +366,6 @@ const main = async () => {
       ? BigInt(process.env.RECEIVE_UNITS)
       : BigInt(Math.ceil((Number(SEND_SATS) * ups) * (1 + receivePadBps / 10000)))
     const expectedCovenantSats = Number(receiveUnits) / ups
-    const needUnits = BigInt(Math.ceil(expectedUnits * (1 + USDC_MARGIN_BPS / 10000)))
     record.preflight = {
       priceUnitsPerSat: ups, sendSats: SEND_SATS, expectedUsdcUnits: expectedUnits,
       receiveUnits: receiveUnits.toString(), expectedCovenantSats: Math.floor(expectedCovenantSats),
@@ -317,7 +378,7 @@ const main = async () => {
     // The float of THIS round is the float the plan leaves behind, not the
     // float of today: a claim two rounds ago is what funds the covenant now.
     const projected = project({
-      plan: plan.slice(0, round),
+      plan: OPEN ? [step] : plan.slice(0, round),
       start: Object.fromEntries(agentNames.map((n) => [n, {
         identity: AGENTS[n].arkadeIdentity,
         clientView: pre[n].arkade.clientView?.coins ?? [],
@@ -327,8 +388,9 @@ const main = async () => {
       }])),
       gas: { lock: lockGasEst, claim: claimGasEst },
       ups, sendSats: SEND_SATS, unitsMarginBps: USDC_MARGIN_BPS,
+      receiveUnits: OPEN ? Number(receiveUnits) : undefined,
     })
-    const thisRound = projected.rows[round - 1]
+    const thisRound = projected.rows[OPEN ? 0 : round - 1]
     const short = thisRound ? thisRound.short.slice() : ['the plan has no projection for this round']
     record.projectedBalances = thisRound?.after ?? null
     record.projectedShortfall = short
@@ -339,7 +401,13 @@ const main = async () => {
     const floor = (v) => Math.floor(v * (1 - Number(process.env.NURI_MIN_TOLERANCE_BPS ?? '100') / 10000))
     const env = dir === 'send'
       ? { NURI_MIN_USDC_UNITS: String(floor(expectedUnits)) }
-      : { NURI_MIN_SATS: String(floor(expectedCovenantSats)), NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE: '1' }
+      : { NURI_MIN_SATS: String(floor(expectedCovenantSats)),
+          NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE: OPEN ? process.env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE : '1' }
+    if (OPEN) {
+      const field = dir === 'send' ? 'NURI_MIN_USDC_UNITS' : 'NURI_MIN_SATS'
+      env[field] = process.env[field] ?? env[field]
+      Object.assign(env, openEnv)
+    }
     record.clientEnv = env
     const amount = dir === 'send' ? SEND_SATS : receiveUnits.toString()
 
@@ -356,16 +424,15 @@ const main = async () => {
     }
 
     // ---- watch the note: the quote terms, before the round is committed ---
-    let note = null
-    let noteFile = null
     let aborted = null
     let childProc = null
     const stopWatch = watchNote(dir, notesBefore, async (n, file) => {
       note = n
       noteFile = file
+      if (OPEN) record.openRfq = n.openRfq
       record.quote = {
         fromAmount: n.amountSats ?? n.evmAmount ?? null,
-        toAmount: n.evmAmount ?? n.toAmountSats ?? null,
+        toAmount: n.toAmountSats ?? n.evmAmount ?? null,
         toAmountSats: n.toAmountSats ?? null,
         refundLocktime: n.refundLocktime ?? null,
         evmTimeoutBlock: n.evmTimeoutBlock ?? null,
@@ -384,7 +451,7 @@ const main = async () => {
         quoteValidForSeconds: n.validUntil ? n.validUntil - now : null,
         observedAt: new Date().toISOString(),
       }
-      if (dir === 'receive' && n.toAmountSats) {
+      if (dir === 'receive' && n.toAmountSats && childProc?.exitCode === null) {
         // The solver has to fund the covenant. If its own view of the Arkade
         // float cannot cover the quoted amount, stop before the USDC is locked.
         const funds = arkadeSpendable(solverName, 'solver')
@@ -399,11 +466,25 @@ const main = async () => {
     stopWatch()
     record.clientLog = result.logFile.replace(LIVE, '<live repo>')
     record.clientExitCode = result.code
-    if (aborted) { await stopRound(aborted, { note: noteFile }); break }
+    if (aborted && !OPEN) { await stopRound(aborted, { note: noteFile }); break }
     if (result.code !== 0) {
-      record.refusal = refusalFrom(result.tail)
-      record.logTail = result.tail.split('\n').slice(-40).join('\n')
+      record.refusal = aborted ?? refusalFrom(result.tail)
+      if (OPEN) {
+        const lines = readFileSync(result.logFile, 'utf8').split('\n')
+        const reported = prefix => {
+          const line = lines.find(text => text.startsWith(prefix + '{'))
+          try { return line && JSON.parse(line.slice(prefix.length)) } catch { return undefined }
+        }
+        record.openRfq ??= reported('open RFQ ')
+        record.bidRefusal = reported('open RFQ refusal ')
+      } else record.logTail = result.tail.split('\n').slice(-40).join('\n')
+      if (OPEN && note) {
+        record.solverEvidence = solverRow(solverName, dir, note.paymentHash)
+        record.refunds = { base: record.solverEvidence?.row.evm_refund_txid ?? null,
+          arkade: record.solverEvidence?.row.refund_ark_txid ?? null }
+      }
       const stranded = await strandedState(note)
+      if (OPEN) record.lockLive = note ? (stranded ? stranded.live : false) : null
       if (stranded?.live) {
         summary.stranded = { round, client: clientName, solver: solverName, ...stranded, noteFile: noteFile?.replace(LIVE, '<live repo>') }
         await stopRound('the client failed and the v6 lock is live: a stranded lock. The run stops here.', { stranded })
@@ -413,10 +494,18 @@ const main = async () => {
       break
     }
 
+    if (OPEN && (!note?.evmSwapKey || note.openRfq.solverPubkey !== openEnv.SOLVER_NOSTR_PUBKEY)) {
+      await stopRound('missing or mismatched open RFQ note')
+      break
+    }
     const newProofs = readdirSync(`${LIVE}/proofs`).filter((f) => !proofsBefore.has(f) && /arkade-(swap|receive)-[0-9a-f]{12}\.json$/.test(f))
     if (newProofs.length !== 1) { await stopRound(`expected exactly one new swap proof, found ${JSON.stringify(newProofs)}`); break }
     proofsBefore.add(newProofs[0])
     const base = JSON.parse(readFileSync(`${LIVE}/proofs/${newProofs[0]}`, 'utf8'))
+    if (OPEN && (base.rfqId !== note.rfqId || base.paymentHash !== note.paymentHash || base.evmSwapKey !== note.evmSwapKey)) {
+      await stopRound('open proof differs from the recovery note')
+      break
+    }
     copyFileSync(`${LIVE}/proofs/${newProofs[0]}`, `${REPO}/proofs/${newProofs[0]}`)
     record.paymentHash = base.paymentHash
     record.rfqId = base.rfqId
@@ -426,14 +515,29 @@ const main = async () => {
     record.usdcUnits = dir === 'send' ? base.amountTokenUnits : base.evmAmount
     record.swapProof = newProofs[0]
     record.solverEvidence = solverRow(solverName, dir, base.paymentHash)
-    record.receipts = dir === 'send'
-      ? { baseLock: await receipt(record.solverEvidence?.row?.evm_lock_txid), baseClaim: await receipt(base.claimTx) }
-      : { baseLock: await receipt(base.evmLockTx), baseClaim: await receipt(record.solverEvidence?.row?.evm_claim_txid) }
+    // The client can observe the spend just before the solver records it.
+    for (let i = 0; OPEN && i < 10 && record.solverEvidence?.finalState !== 'claimed'; i++) {
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      record.solverEvidence = solverRow(solverName, dir, base.paymentHash)
+    }
+    if (OPEN && (record.solverEvidence?.row.rfq_id !== base.rfqId ||
+        record.solverEvidence?.row.provider_pubkey !== note.openRfq.solverPubkey)) {
+      await stopRound('missing or mismatched solver record')
+      break
+    }
+    const lockTx = dir === 'send' ? record.solverEvidence?.row?.evm_lock_txid : base.evmLockTx
+    const claimTx = dir === 'send' ? base.claimTx : record.solverEvidence?.row?.evm_claim_txid
+    record.receipts = {
+      baseLock: await receipt(lockTx, 'Lockup', base.paymentHash),
+      baseClaim: await receipt(claimTx, 'Claim', base.paymentHash),
+    }
     record.arkade = dir === 'send'
       ? { covenantFund: base.client?.fundTxid, solverClaim: record.solverEvidence?.row?.claim_ark_txid, covenantAddress: base.client?.covenantAddress }
       : { covenantFund: record.solverEvidence?.row?.fund_ark_txid, clientClaim: base.arkadeClaimTx, covenantAddress: base.covenantAddress }
-    record.status = 'completed'
-    record.completedAt = new Date().toISOString()
+    if (OPEN && (!record.arkade.covenantFund || !(record.arkade.solverClaim ?? record.arkade.clientClaim))) {
+      await stopRound('missing Arkade transaction evidence')
+      break
+    }
     const badReceipt = Object.entries(record.receipts).find(([, r]) => !r || r.status !== 1)
     if (badReceipt) { record.status = 'unverified'; await stopRound(`the ${badReceipt[0]} receipt is missing or not status 1: ${JSON.stringify(badReceipt[1])}`); break }
     if (record.solverEvidence?.finalState !== 'claimed') {
@@ -442,34 +546,40 @@ const main = async () => {
       break
     }
     const stillLive = await strandedState(note)
+    if (OPEN) record.lockLive = stillLive ? stillLive.live : false
+    if (stillLive?.live === null) { await stopRound('cannot read the final v6 lock'); break }
     if (stillLive?.live) {
       record.status = 'unverified'
       summary.stranded = { round, client: clientName, solver: solverName, ...stillLive, noteFile: noteFile?.replace(LIVE, '<live repo>') }
       await stopRound('the swap finished but the v6 lock is still live', { stranded: stillLive })
       break
     }
-    record.balancesAfter = compact(await snapshot())
+    record.status = 'completed'
+    record.completedAt = new Date().toISOString()
+    record.balancesAfter = await snapshot().then(compact).catch(() => null)
     summary.rounds.push(record)
-    writeFileSync(`${REPO}/proofs/roundtrip-${round}-${clientName}.json`, JSON.stringify(record, null, 1))
+    writeFileSync(`${REPO}/proofs/${prefix}-${round}-${clientName}.json`, JSON.stringify(record, null, 1))
     say(`round ${round} COMPLETED: ${record.sats} sats / ${record.usdcUnits} USDC units`)
-    writeFileSync(`${REPO}/proofs/roundtrip-summary.json`, JSON.stringify({ ...summary, finishedAt: null, note: 'run in progress' }, null, 1))  }
+    writeFileSync(`${REPO}/proofs/${prefix}-summary.json`, JSON.stringify({ ...summary, finishedAt: null, note: 'run in progress' }, null, 1))
+  }
 
   summary.finishedAt = new Date().toISOString()
-  summary.balances.end = compact(await snapshot().catch((e) => ({ error: e.message })))
+  summary.balances.end = await snapshot().then(compact).catch(() => null)
   const done = summary.rounds.filter((r) => r.status === 'completed')
   summary.completedRounds = done.length
   summary.perAgent = Object.fromEntries(agentNames.map((n) => [n, {
     asRfqClient: done.filter((r) => r.client === n).length,
     asSolver: done.filter((r) => r.solver === n).length,
   }]))
-  summary.proofs = summary.rounds.map((r) => `proofs/roundtrip-${r.round}-${r.client}.json`)
+  summary.proofs = summary.rounds.map((r) => `proofs/${prefix}-${r.round}-${r.client}.json`)
   // A dry run is not evidence: it goes to the live swaps dir, never to proofs/.
   const summaryFile = process.env.DRY_RUN === '1'
     ? `${LIVE}/swaps/roundtrip-dry-run.json`
-    : `${REPO}/proofs/roundtrip-summary.json`
+    : `${REPO}/proofs/${prefix}-summary.json`
   writeFileSync(summaryFile, JSON.stringify(summary, null, 1))
   for (const r of summary.rounds) {
-    if (r.status !== 'completed' && r.status !== 'dry-run') writeFileSync(`${REPO}/proofs/roundtrip-${r.round}-${r.client}.json`, JSON.stringify(r, null, 1))
+    if (OPEN && process.env.DRY_RUN === '1') continue
+    if (r.status !== 'completed' && r.status !== 'dry-run') writeFileSync(`${REPO}/proofs/${prefix}-${r.round}-${r.client}.json`, JSON.stringify(r, null, 1))
   }
   say('SUMMARY', JSON.stringify({
     completedRounds: summary.completedRounds, perAgent: summary.perAgent,
@@ -477,4 +587,7 @@ const main = async () => {
   }, null, 1))
   process.exit(summary.firstFailure ? 1 : 0)
 }
-await main()
+await main().catch(() => {
+  console.error('FAILED: round evidence unavailable, reconcile notes and check the live contract before retrying')
+  process.exitCode = 1
+})

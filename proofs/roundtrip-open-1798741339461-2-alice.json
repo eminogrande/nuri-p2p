@@ -1,0 +1,155 @@
+{
+ "round": 2,
+ "direction": "receive",
+ "client": "alice",
+ "solver": "bob",
+ "status": "failed",
+ "preflight": {
+  "priceUnitsPerSat": 490.7937,
+  "sendSats": 330,
+  "expectedUsdcUnits": 161961,
+  "receiveUnits": "164392",
+  "expectedCovenantSats": 334,
+  "usdcMarginBps": 200,
+  "receivePadBps": 150,
+  "baseFeePerGas": 5000000,
+  "lockGasEstEth": 0.000001954275,
+  "claimGasEstEth": 8.2152e-7
+ },
+ "balancesBefore": {
+  "alice": {
+   "evmEth": "0.002245231056425766",
+   "evmUsdcUnits": "1088783",
+   "arkadeClientViewSats": 1696,
+   "arkadeSolverViewSats": 1696
+  },
+  "bob": {
+   "evmEth": "0.000601418954954612",
+   "evmUsdcUnits": "326006",
+   "arkadeClientViewSats": 995,
+   "arkadeSolverViewSats": 1325
+  }
+ },
+ "projectedBalances": {
+  "client": {
+   "clientView": 2030,
+   "solverView": 1696,
+   "usdc": 924391,
+   "eth": 0.002243276781425766
+  },
+  "solver": {
+   "clientView": 995,
+   "solverView": 991,
+   "usdc": 490398,
+   "eth": 0.000600597434954612
+  }
+ },
+ "projectedShortfall": [],
+ "clientEnv": {
+  "NURI_MIN_SATS": "331",
+  "NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE": "1",
+  "SOLVER_NOSTR_PUBKEY": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+  "NOSTR_RELAY": "ws://127.0.0.1:7777",
+  "SOLVER_CONFIG": "/root/nuri-p2p/swaps/solver-alice.config.json"
+ },
+ "clientLog": "<live repo>/swaps/roundtrip-logs/roundtrip-open-1798741339461-2-alice.log",
+ "clientExitCode": 1,
+ "refusal": "FAILED: swap failed, external error details withheld",
+ "openRfq": {
+  "relay": "ws://127.0.0.1:7777",
+  "pair": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913->arkade:bitcoin/slip44:0",
+  "bidsUntil": 1798741432,
+  "verifiedAt": 1798741432,
+  "client": {
+   "pubkey": "83dcf998b1205ed8875a71ae39ac5fa037d71a790cea98520b2c64a5699334a4"
+  },
+  "open": {
+   "id": "2eb0cb4645b5b1860e84a5bf9a75752095d56e5f5a8c751ae3cd98b96291592b",
+   "created_at": 1798741427,
+   "tags": [
+    [
+     "t",
+     "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913->arkade:bitcoin/slip44:0"
+    ]
+   ],
+   "payload": {
+    "v": 1,
+    "type": "rfq_open",
+    "open_id": "1d99b1fd95def7bbe3f4f00f14f52ef61e8c529d89f6f6841196da3775b1ae32",
+    "pair": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913->arkade:bitcoin/slip44:0",
+    "amount_side": "from",
+    "amount": "164392",
+    "bids_until": 1798741432
+   },
+   "checks": {
+    "signed": true,
+    "kind": true,
+    "fresh_key_is_author": true,
+    "no_recipient": true,
+    "topic_is_pair": true,
+    "content_is_rfq_open": true,
+    "no_secret_fields": true
+   }
+  },
+  "bids": [
+   {
+    "id": "332cf5b2529b9cc22384761babe94477ce0b41d783bda4fc33257bfb648c2dec",
+    "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+    "openId": "1d99b1fd95def7bbe3f4f00f14f52ef61e8c529d89f6f6841196da3775b1ae32",
+    "pair": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913->arkade:bitcoin/slip44:0",
+    "amountSide": "from",
+    "fromAmount": "164392",
+    "toAmount": "334",
+    "validUntil": 1798741462,
+    "best": true,
+    "cardVerified": true,
+    "checks": {
+     "signature": "ok",
+     "kind_24859": "ok",
+     "author_is_bid_solver": "ok",
+     "p_tag_is_client_author": "ok",
+     "e_tag_is_open_event": "ok",
+     "payload_matches_parse": "ok",
+     "valid_until": "ok",
+     "card": "ok",
+     "not_self": "ok",
+     "requested_solver": "ok",
+     "minimum": "ok"
+    }
+   },
+   {
+    "id": "0e051f4b31c7eddbeecd04d4a43f3319a6997ae18b4fbe98b3ae9690100d538b",
+    "solverPubkey": "f16cb845e1bd40a7fcc2be0d8488479fdb1e8c7a6759723d3137b120e371a319",
+    "openId": "1d99b1fd95def7bbe3f4f00f14f52ef61e8c529d89f6f6841196da3775b1ae32",
+    "pair": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913->arkade:bitcoin/slip44:0",
+    "amountSide": "from",
+    "fromAmount": "164392",
+    "toAmount": "334",
+    "validUntil": 1798741462,
+    "best": false,
+    "cardVerified": true,
+    "checks": {
+     "signature": "ok",
+     "kind_24859": "ok",
+     "author_is_bid_solver": "ok",
+     "p_tag_is_client_author": "ok",
+     "e_tag_is_open_event": "ok",
+     "payload_matches_parse": "ok",
+     "valid_until": "ok",
+     "card": "ok",
+     "not_self": "refused",
+     "requested_solver": "refused",
+     "minimum": "ok"
+    }
+   }
+  ],
+  "rankedBest": "332cf5b2529b9cc22384761babe94477ce0b41d783bda4fc33257bfb648c2dec",
+  "ok": true
+ },
+ "lockLive": null,
+ "failure": {
+  "reason": "the client script exited 1: FAILED: swap failed, external error details withheld",
+  "log": "<live repo>/swaps/roundtrip-logs/roundtrip-open-1798741339461-2-alice.log"
+ },
+ "reconciliation": "Bob's relay log at 2026-12-31T18:23:52.247Z recorded rate_limited before a directed quote. No recovery note or client funding transaction. The first step had settled, so only step 2 was eligible for a retry after the 15-minute window."
+}

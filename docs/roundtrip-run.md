@@ -1,5 +1,8 @@
 # Two-agent runbook for Arkade BTC ↔ Base USDC
 
+For signed bids and the two-agent `--open` test, see [open requests](open-rfq.md).
+The HTTP examples below have different defaults for minimums and receive consent.
+
 ## Mainnet evidence
 
 On 2026-12-31 Alice and Bob completed [five unattended swaps](https://github.com/eminogrande/nuri-p2p/pull/17)
@@ -7,6 +10,12 @@ with the current clients and driver over loopback HTTP. Each acted as client and
 in both directions. The first cycle below ran once, followed by another Alice send.
 All five v6 locks cleared by claim. A separate HTTP 422 `exposure_cap` refusal stopped
 before spending. No lock was stranded during the five rounds.
+
+The [later direct round 8](../proofs/roundtrip-8-alice.json) left 164,337 USDC
+units locked until a claim or refund. Its timeout is Base block 77,845,792.
+The [open run record](../proofs/roundtrip-open-summary.json) includes a separate
+v6 read for that key. A clear result in a later run's summary only covers the
+swaps in that run. Recheck the key before taking any recovery action.
 
 The three older locks open at the [Audit B snapshot](reviews/audit-arkade-scripts.md)
 were each refunded for 200,000 units on Base. The successful v6 refunds were at blocks
@@ -126,16 +135,15 @@ and a `dry-run` record with `wouldRun` for each step in `swaps/roundtrip-dry-run
 dry runs can also write or overwrite `proofs/roundtrip-<n>-<client>.json`.
 A dry run makes no RFQ, spawns no client and checks neither the daemons nor actual quote terms.
 
-**Limits of the driver on this revision**
+**Limits of the direct HTTP driver**
 
 - At round N the driver replays rounds 1 through N from the **current** snapshot.
   After live rounds this can count past transfers twice. Recheck the next round against
   actual balances independently. `RECEIVE_UNITS` changes the client input without changing
   the amount used by the projection. Leave it unset for this procedure.
-- The driver adds coin objects instead of their numeric values in `arkadeSpendable`.
-  Nonempty totals can appear as `0[object Object]`. The projection separately uses the coin
-  list, but the receive abort check uses the broken total. Even with correct totals its
-  500 ms note poll can lose a race with Base funding. **It cannot prevent a stranded lock.**
+- Older records can report `0[object Object]` for coin totals. The driver now sums
+  their numeric values. Its 500 ms note poll can still lose a race with Base
+  funding. **It cannot prevent a stranded lock.**
 - The driver derives the client's minimum from its own estimate with 1% tolerance
   (`NURI_MIN_TOLERANCE_BPS=100`). It overrides `NURI_MIN_USDC_UNITS` on send and
   `NURI_MIN_SATS` on receive. It also sets `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1`

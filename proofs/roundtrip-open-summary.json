@@ -1,0 +1,202 @@
+{
+  "what": "One funded out-and-back mainnet dust run. Alice requested both swaps, Bob settled both on Arkade and Base via a local Nostr relay.",
+  "source": "Consolidated from the individual round records, the no-funding rehearsals and a separate Base receipt and v6 contract read. Refused attempts are included in order.",
+  "setup": {
+    "relay": "ws://127.0.0.1:7777",
+    "kinds": [
+      24860,
+      24859
+    ],
+    "solverCommit": "59e87dc080f0d9209e68dc65925e2411ed829353",
+    "exposureCapSats": 100000,
+    "receivePolicy": "NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1",
+    "sendSats": 330,
+    "selection": "The evidence driver pins the other local solver and excludes self-bids. Independent competing bidders were tested offline."
+  },
+  "rehearsalBidFields": [
+    "outputAtomicUnits",
+    "selected",
+    "cardVerified"
+  ],
+  "rehearsal": [
+    {
+      "agent": "alice",
+      "dir": "swap",
+      "code": 1,
+      "bids": [
+        [
+          "161998",
+          true,
+          true
+        ],
+        [
+          "161998",
+          false,
+          true
+        ]
+      ],
+      "checked": false,
+      "refusal": "FAILED: swap failed, external error details withheld",
+      "reconciliation": "Bob offered 161998 USDC units and quoted 161988. The client refused the decrease. No funds moved.",
+      "input": "330 sats",
+      "solverFinalState": "refused",
+      "funded": false
+    },
+    {
+      "agent": "alice",
+      "dir": "receive",
+      "code": 0,
+      "bids": [
+        [
+          "335",
+          true,
+          true
+        ],
+        [
+          "335",
+          false,
+          true
+        ]
+      ],
+      "checked": true,
+      "refusal": null,
+      "input": "164600 USDC units",
+      "solverFinalState": "refused",
+      "funded": false
+    },
+    {
+      "agent": "bob",
+      "dir": "swap",
+      "code": 0,
+      "bids": [
+        [
+          "161976",
+          false,
+          true
+        ],
+        [
+          "161976",
+          true,
+          true
+        ]
+      ],
+      "checked": true,
+      "refusal": null,
+      "input": "330 sats",
+      "solverFinalState": "refused",
+      "funded": false
+    },
+    {
+      "agent": "bob",
+      "dir": "receive",
+      "code": 0,
+      "bids": [
+        [
+          "335",
+          false,
+          true
+        ],
+        [
+          "335",
+          true,
+          true
+        ]
+      ],
+      "checked": true,
+      "refusal": null,
+      "input": "164600 USDC units",
+      "solverFinalState": "refused",
+      "funded": false
+    },
+    {
+      "agent": "alice",
+      "dir": "swap",
+      "code": 0,
+      "bids": [
+        [
+          "162102",
+          true,
+          true
+        ],
+        [
+          "162102",
+          false,
+          true
+        ]
+      ],
+      "checked": true,
+      "refusal": null,
+      "input": "330 sats",
+      "solverFinalState": "refused",
+      "funded": false
+    }
+  ],
+  "attempts": [
+    {
+      "round": 1,
+      "direction": "send",
+      "record": "roundtrip-open-1798741299264-1-alice.json",
+      "outcome": "refused before funding",
+      "reason": "Bob quoted 161982 units for 330 sats in the solver database, below the selected 161996-unit bid. No recovery note or client funding transaction. The solver row moved from quoted to refused with no Base transaction. The installed client and isolated driver loaded different copies of the error class, so the log redacted the reason."
+    },
+    {
+      "round": 1,
+      "direction": "send",
+      "record": "roundtrip-open-1798741339461-1-alice.json",
+      "outcome": "claimed",
+      "swapProof": "arkade-swap-97c2f33a1e82.json",
+      "sats": 330,
+      "usdcUnits": "162049",
+      "paymentHash": "97c2f33a1e8279b0bea309c379bc4add3e306c763b9f033dc18715a4314804e3",
+      "evmSwapKey": "0x17d010f0f92fb9d8ac612fe8d4c725e86c515faba35e3ce78360a57a508344b0",
+      "lock": "0x5b714adfbaabd1eab6e5626519bdff76d6f5e8692f5068595c4dc17e96c04aac",
+      "claim": "0x24b1896a0776e9a532d60db1e5c5ff048e2faa8b71e3843898e04e5d03cb3596",
+      "lockBlock": 77754885,
+      "claimBlock": 77755065,
+      "lockLive": false
+    },
+    {
+      "round": 2,
+      "direction": "receive",
+      "record": "roundtrip-open-1798741339461-2-alice.json",
+      "outcome": "refused before funding",
+      "reason": "Bob's relay log at 2026-12-31T18:23:52.247Z recorded rate_limited before a directed quote. No recovery note or client funding transaction. The first step had settled, so only step 2 was eligible for a retry after the 15-minute window."
+    },
+    {
+      "round": 2,
+      "direction": "receive",
+      "record": "roundtrip-open-1798742128631-2-alice.json",
+      "outcome": "claimed",
+      "swapProof": "arkade-receive-3bec1eea47b9.json",
+      "sats": 335,
+      "usdcUnits": "164167",
+      "paymentHash": "3bec1eea47b9cbc6dbc4335928868ee9917ac879d7baa923bd56597cb918973f",
+      "evmSwapKey": "0x35cb3a397cb416cbf6ad19655362ca41fe21eae4116438105d8befdb31a7a23f",
+      "lock": "0x1ec718177a7dec879f76097605c0622d25818f4d53bddb41a15d403334b627b2",
+      "claim": "0x744afd1c81638146d1bc4a1bee83ccad25c10e838520a296481584c603122245",
+      "lockBlock": 77758819,
+      "claimBlock": 77759168,
+      "lockLive": false
+    }
+  ],
+  "refunds": [],
+  "completedLegs": 2,
+  "resume": "After a pre-funding rate limit on the second leg the operator waited for the 15-minute window and used START_ROUND=2. The funded send was never repeated.",
+  "verification": {
+    "baseBlock": 77759221,
+    "completedLegs": "Both receipt pairs have status 1 and matching v6 Lockup and Claim payment hashes. Each v6 key was live at its lock block, cleared at its claim block and still clear on recheck.",
+    "previousDirectRun": {
+      "record": "roundtrip-8-alice.json",
+      "lockLive": true,
+      "usdcUnits": "164337",
+      "timeoutBlock": 77845792,
+      "action": "Read only. Excluded from this open run."
+    }
+  },
+  "cardProofs": [
+    "card-2471122092e6b72f42a3ca69aec4737092d519a52723f9f77edc7cc19170a0ac.json",
+    "card-c56b068cd68e42cb72b79d9c92d7514b571be02cad11e13d114b27af5a683da6.json"
+  ],
+  "limits": "Public relay card publication and fresh read-back only. No public-relay settlement or independent third-party discovery. Arkade spendability and age do not establish Bitcoin L1 depth.",
+  "rehearsalNote": "Four successful checks deliberately stopped before funding. The fifth check refused a lower quote. All five unused quotes later showed refused in the solver databases, with no Base transaction. The first funded-mode request also refused a lower quote. The rate limit did not create a quote."
+}

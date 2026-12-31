@@ -10,7 +10,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { ethers } from '/root/nuri-p2p/node_modules/ethers/lib.esm/index.js'
 import { ArkAddress, RestEmulatorProvider } from '@arkade-os/sdk'
-import { CovenantSwapScript, claimSwapScript, scriptHashFromPaymentHash } from './packages/solver-app/dist/index.js'
+import { CovenantSwapScript, claimSwapScript, scriptHashFromPaymentHash, deriveNostrIdentity } from './packages/solver-app/dist/index.js'
 import { evmReceiveRequest, readEvmReceiveQuote } from '@arkade-os/swap/advanced'
 import { openContext } from './nuri-arkade.mjs'
 import { parseArkadeJson } from '/root/nuri-p2p/src/arkade-quote.mjs'
@@ -20,6 +20,9 @@ import {
   fetchQuote, payoutFromPage, provenLock, readNonce, refuse as fail, safeMessage, saveNote, units,
 } from '/root/nuri-p2p/src/arkade-safety.mjs'
 
+// --open stops after the funding checks. Only --open --fund can spend a selected bid.
+const OPEN = process.argv.includes('--open')
+const FUND = process.argv.includes('--fund')
 const say = (...a) => console.log(...a)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const SOLVER_URL = process.env.SOLVER_URL ?? 'http://127.0.0.1:8899'
@@ -37,6 +40,8 @@ if (!agent) fail(`unknown agent ${AGENT}: use --agent ${Object.keys(AGENTS).join
 say('agent', AGENT, '| arkade identity', agent.role, '| evm key', agent.evmKey)
 
 async function main() {
+  if (FUND && (!OPEN || process.env.QUOTE_ONLY === '1')) fail('--fund requires --open without QUOTE_ONLY')
+  if (OPEN && process.argv.includes('--resume')) fail('resume uses the original note, not a new auction')
   if (process.env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE !== '1')
     fail('receive requires NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1 (Arkade confirmation depth unavailable)')
   const UNITS = units(process.argv[2] ?? '160000')
@@ -61,7 +66,15 @@ async function main() {
     rfqId, tokenAddress: USDC, paymentHash, evmAmount: UNITS,
     evmTimeoutBlock, evmRefundAddress: wallet.address, payoutAddress, payoutPubkey: hex.decode(payoutPubkey),
   })
-  const payload = await fetchQuote(SOLVER_URL, request)
+  let payload, openRfq
+  if (OPEN) {
+    const { requestOpenQuote } = await import('./nuri-open-rfq.mjs')
+    const result = await requestOpenQuote(request, { direction: 'receive', role: agent.role, deriveNostrIdentity })
+    payload = result.quote
+    openRfq = result.openRfq
+  } else {
+    payload = await fetchQuote(SOLVER_URL, request)
+  }
   if (payload.type === 'rfq_refusal') fail('solver refused the request')
   // The pinned solver emits evm_contract_address without a 0x prefix; normalize before the strict reader.
   if (payload?.profile?.evm_contract_address && !payload.profile.evm_contract_address.startsWith('0x')) {
@@ -75,7 +88,7 @@ async function main() {
   if (p.evm_refund_address !== undefined && ethers.getAddress(p.evm_refund_address) !== refund) fail('conflicting refund address')
   if (p.evm_timeout_block !== undefined && p.evm_timeout_block !== evmTimeoutBlock) fail('conflicting timeout')
   const receiverPkScript = ArkAddress.decode(payoutAddress).pkScript
-  checkCovenantInputs(quote, hex.encode(receiverPkScript), p.solver_refund_pk_script)
+  checkCovenantInputs(quote, hex.encode(receiverPkScript), p.solver_refund_pk_script, openRfq?.solverPubkey)
   say('quote received for', quote.to_amount, 'sats')
 
   // Derive the covenant we will claim from, from the binding fields and our own data.
@@ -113,7 +126,7 @@ async function main() {
   say('covenant matches:', address)
 
   const note = { what: 'USDC -> arkade:BTC, client side recovery note', created: new Date().toISOString(), preimage, paymentHash, rfqId,
-    agent: AGENT,
+    agent: AGENT, openRfq,
     evmContract: V6, token: USDC, evmAmount: quote.from_amount, evmClaimAddress: p.evm_claim_address, evmRefundAddress: refund,
     validUntil: quote.valid_until, minConfirmations: p.min_confirmations, minAgeSeconds: p.min_age_seconds,
     evmTimeoutBlock, covenantAddress: address, pkScript, payoutAddress, refundLocktime: quote.refund_locktime, toAmountSats: quote.to_amount }
@@ -129,6 +142,11 @@ async function main() {
     })
   }
   const { key, data } = await authorize()
+  if (OPEN && !FUND) {
+    say('open RFQ funding checks passed, no funds moved')
+    await ctx.wallet.dispose?.()
+    return
+  }
   note.evmSwapKey = key
   saveNote(noteFile, note)
   say('recovery note written before locking:', noteFile)
@@ -187,12 +205,13 @@ async function main() {
     if (i % 6 === 0) say('  waiting for the solver to claim the USDC...', i * 5, 's')
     await sleep(5000)
   }
+  if (OPEN && await locked(provider, key)) fail('the Base lock is still live, retain the note')
   const bal = await ctx.wallet.getBalance()
   say('client arkade balance', JSON.stringify({ settled: bal.settled, available: bal.available }))
   mkdirSync('/root/nuri-p2p/proofs', { recursive: true })
   writeFileSync(`/root/nuri-p2p/proofs/arkade-receive-${paymentHash.slice(0, 12)}.json`, JSON.stringify({
     what: 'one real Arkade <-> EVM swap, USDC on Base -> arkade:BTC, both legs driven as one swap',
-    agent: AGENT, rfqId, paymentHash, evmLockTx: lockTx.hash, evmLockBlock: lr.blockNumber, evmSwapKey: key,
+    agent: AGENT, openRfq, rfqId, paymentHash, evmLockTx: lockTx.hash, evmLockBlock: lr.blockNumber, evmSwapKey: key,
     evmAmount: quote.from_amount, sats: quote.to_amount, covenantAddress: address, arkadeClaimTx: claimTxid,
     note: 'no preimage here; the recovery note in swaps/ holds it', at: new Date().toISOString(),
   }, null, 1))

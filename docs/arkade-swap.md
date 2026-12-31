@@ -37,8 +37,9 @@ Contract: Boltz `ERC20Swap` v6, unmodified, deployed by us at
 
 ## Client checks and limits
 
-**Hold new funding.** These changes have offline tests. The client scripts installed elsewhere
-can differ from this checkout. See [Audit B](reviews/audit-arkade-scripts.md) for the open locks.
+**Before funding**, compare installed client scripts with this checkout and reconcile
+prior locks. [Direct round 8](../proofs/roundtrip-8-alice.json) recorded a stranded
+Base lock. Read the current mapping before planning recovery.
 
 | Client | Required minimum net output | Source of the refund account |
 |---|---|---|
@@ -178,9 +179,17 @@ dependencies at `/root/nuri-p2p`, private wallet files under its ignored `swaps/
 built `arkade-os/intent-solver` checkout at `59e87dc080f0d9209e68dc65925e2411ed829353`.
 In that checkout the three scripts `arkade-wallets.mjs`, `arkade-client.mjs` and
 `arkade-receive.mjs` are named `nuri-arkade.mjs`, `nuri-swap.mjs` and `nuri-receive.mjs`.
-Keep solver secrets outside Git. Only send has a quote preview. For an already configured
+Keep solver secrets outside Git. Only direct send supports `QUOTE_ONLY`. For an already configured
 HTTP solver, run `QUOTE_ONLY=1 node --experimental-eventsource nuri-swap.mjs 500`.
 Both funding commands in the table use the same Node flag and can spend without `--execute`.
+
+### Open RFQ in either direction
+
+Follow the [open request guide](open-rfq.md) for the requester, solver and card commands.
+The SDK collects sealed bids on a fresh key. The client verifies the signed inline
+cards, selects a bid at or above the local floor and asks the selected solver
+for a fresh directed quote. Only the original client can fund or disclose. Use `--open` alone
+to run the funding checks without spending.
 
 ### Directed RFQ over a local Nostr relay (no funds)
 
@@ -210,23 +219,13 @@ to the solver pubkey, and accepts only a valid solver-signed reply addressed to 
 `QUOTE_ONLY=1` exits before deriving, writing a recovery note for, or funding a covenant. A preview does
 not authorize a later quote. Leave `NOSTR_RELAY` unset for HTTP (`SOLVER_URL` selects the solver).
 
-### The version-1 solver card on a local relay (no funds)
+### The version-1 solver card
 
-`scripts/publish-solver-card.mjs` builds the card with the pinned solver's own
-card code (unmodified, imported from the checkout's built output), signs it
-BIP340 with the **solver** wallet's Nostr key (`swaps/arkade.json`, role
-`solver`; the script asserts the derivation equals upstream
-`deriveNostrIdentity`), and publishes it as kind 38859 with `d` = `bitcoin`.
-It then reads the card back on a FRESH connection and validates the NIP-01
-signature, the card signature, version 1, and the market ids. The relay must be
-loopback; the script refuses any other URL before opening a socket.
-
-```sh
-# a local relay on 127.0.0.1:7777 (the strfry container above, or the test harness)
-node scripts/publish-solver-card.mjs        # writes proofs/card-<card sha256>.json
-```
-
-The card advertises the Arkade BTC and Base USDC market. Advertisement does not prove liquidity.
+The [card publisher](../scripts/publish-solver-card.mjs) signs the configured solver's
+version-1 card and kind 38859 event, then verifies them on a new connection.
+Set `NOSTR_RELAY` to a public or private WebSocket URL. The default comes from
+`relay.url` or loopback. A verified card advertises a market. Inventory and
+an active solver connection still need to be established.
 
 ## Reverse direction and historical configuration
 
@@ -234,18 +233,13 @@ The send-only template in `solver/base.example.json` has 3 confirmations and 30 
 At 0.2 s per block its moving probe spans about 0.4 s. The clients reject this combination.
 The [wallet review, F4–F5](reviews/evm-wallet-adapter-review.md) records 151 confirmations,
 30 s age, 900 s quote validity and a reverse swap that needed manual Arkade funding.
-Effective settings on running daemons remain unverified. At the [Audit B snapshot](reviews/audit-arkade-scripts.md)
-three mature USDC locks still required reconciliation. This round does not recover them.
+See the [D1 receive proof](../proofs/arkade-receive-de675ba3f6c8.json) for the manual
+step and the [later unattended runs and Base refunds](roundtrip-run.md#mainnet-evidence).
 
-## What is not given yet
+## Remaining limits
 
-1. **Public discovery.** The mainnet swaps used a local HTTP endpoint. A version-1 kind-38859 card
-   carrying the Base USDC market is now published and read back on a LOCAL relay
-   (`proofs/card-*.json`), and a directed Nostr RFQ is proven against a local relay — but no card
-   has been published to a public relay, no solver-registry lists the key, and no independent
-   discovery client has resolved the market (N1-d is deferred).
-2. **Autonomous receive** remains unverified.
-3. **The refund path** has not been exercised; the Arkade refund window is days.
-4. **The nuri board** does not speak this yet: no `settle: "arkade-rfq-1"` method.
-5. **Independent covenant verification.** Both clients share the pinned solver's covenant builder.
-   A second implementation has yet to cross-check the derivation.
+- Publication and read-back on a public relay do not demonstrate discovery or
+  matching by independent participants. Funded tests used local transport.
+- The Arkade refund path and independent Bitcoin L1 depth remain unverified.
+- The Nuri board has no Arkade adapter. Both clients share the pinned solver's
+  covenant builder. Independent covenant verification remains open.
