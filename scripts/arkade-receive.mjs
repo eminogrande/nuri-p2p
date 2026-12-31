@@ -10,7 +10,7 @@ import { evmReceiveRequest, readEvmReceiveQuote } from '@arkade-os/swap/advanced
 import { openContext } from './nuri-arkade.mjs'
 
 import {
-  V6, USDC, checkCovenantInputs, checkSwap, checkWindows, locked, observePayout,
+  V6, USDC, POLLS, POLL_SECONDS, checkCovenantInputs, checkSwap, checkWindows, locked, observePayout,
   provenLock, refuse as fail, safeMessage, saveNote, units,
 } from '/root/nuri-p2p/src/arkade-safety.mjs'
 
@@ -19,6 +19,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const SOLVER_URL = process.env.SOLVER_URL ?? 'http://127.0.0.1:8899'
 
 async function main() {
+  if (process.env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE !== '1')
+    fail('receive requires NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1 (Arkade confirmation depth unavailable)')
   const UNITS = units(process.argv[2] ?? '160000')
   const provider = new ethers.JsonRpcProvider(process.env.BASE_RPC ?? 'https://base-rpc.publicnode.com', 8453,
     { staticNetwork: true, cacheTimeout: -1, batchMaxCount: 1 })
@@ -92,28 +94,36 @@ async function main() {
   const authorize = () => checkSwap(provider, note, 'receive', wallet.address, {
     funding: true, minimum: process.env.NURI_MIN_SATS,
   })
-  let { key, data, tip: block } = await authorize()
+  const { key, data } = await authorize()
   note.evmSwapKey = key
   saveNote(noteFile, note)
   say('recovery note written before locking:', noteFile)
 
-  const fees = () => ({ maxFeePerGas: block.baseFeePerGas * 2n, maxPriorityFeePerGas: block.baseFeePerGas / 10n })
+  // sendWithFreshNonce calls this after collecting nonces on EVERY attempt,
+  // including a retry or the lock after approval. Leave no nonce or fee lookup to ethers.
+  const checkedWallet = {
+    getAddress: () => wallet.getAddress(),
+    async sendTransaction(tx) {
+      if (!Number.isSafeInteger(tx.nonce) || tx.nonce < 0) fail('invalid funding nonce')
+      const { tip } = await authorize()
+      return wallet.sendTransaction({ ...tx, chainId: 8453,
+        maxFeePerGas: tip.baseFeePerGas * 2n, maxPriorityFeePerGas: tip.baseFeePerGas / 10n })
+    },
+  }
   if (approve) {
     const aReq = await usdc.approve.populateTransaction(V6, UNITS)
-    const a = await sendWithFreshNonce(wallet, { ...aReq, ...fees(), gasLimit: 100000 })
+    const a = await sendWithFreshNonce(checkedWallet, { ...aReq, gasLimit: 100000 })
     if (a.receipt.status !== 1 || (await allowance()) < UNITS) fail('approval unconfirmed')
     say('approved', UNITS.toString(), 'units')
-    // An approval can consume the quote budget or outlive a network change.
-    block = (await authorize()).tip
   }
-  const lockSent = await sendWithFreshNonce(wallet, { to: V6, data, gasLimit: 250000, ...fees() })
+  const lockSent = await sendWithFreshNonce(checkedWallet, { to: V6, data, gasLimit: 250000 })
   const lockTx = lockSent.tx
   const lr = lockSent.receipt
   if (lr.status !== 1 || !await locked(provider, key)) fail('lock unconfirmed')
   say('locked on Base:', lockTx.hash, 'key', key)
 
   let observed, outputs
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < POLLS.receive; i++) {
     const found = await findLockups(ctx, pkScript)
     const tip = await provider.getBlock('latest')
     checkWindows(note, 'receive', tip, Math.floor(Date.now() / 1000), false)
@@ -128,8 +138,8 @@ async function main() {
         break
       }
     }
-    if (i % 6 === 0) say('waiting for the funded covenant, depth and age...', i * 5, 's')
-    await sleep(5000)
+    if (i % 6 === 0) say('waiting for the funded covenant and observation window...', i * POLL_SECONDS, 's')
+    await sleep(POLL_SECONDS * 1000)
   }
   if (!outputs) fail('payout unproven, retain the note')
 

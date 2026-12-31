@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { MaxUint256, ZeroAddress, ZeroHash, keccak256, sha256, toBeHex, toQuantity } from "ethers";
 import { swapKey, swapKeyV3, swapValues } from "../src/evm-htlc.mjs";
 import {
-  V6, USDC, checkCovenantInputs, checkSwap, checkWindows, lockTerms, observationPolicy,
+  V6, USDC, checkCovenantInputs, checkSwap, checkWindows, locked, lockTerms, observationPolicy,
   observePayout, provenLock, safeMessage, saveNote, swap, units, verifyDeployment,
 } from "../src/arkade-safety.mjs";
 
@@ -51,6 +51,7 @@ function rpc(o = {}) {
       if (o.pruned) throw new Error("no historical state");
       if (args[0] === control.evmSwapKey) {
         if (tag === toQuantity(77311468)) return o.before ?? word(1);
+        if (tag === "latest") return word(0);
         assert.equal(tag, toQuantity(77311469));
         return o.after ?? word(0);
       }
@@ -60,6 +61,14 @@ function rpc(o = {}) {
     },
   };
 }
+
+test("raw eth_call carries the historical tag through locked, including the public claim transition", async () => {
+  const p = rpc();
+  assert.equal(await locked(p, control.evmSwapKey, "0x49badec"), true);
+  assert.equal(await locked(p, control.evmSwapKey, "0x49baded"), false);
+  assert.equal(await locked(p, control.evmSwapKey), false);
+  assert.deepEqual(p.calls.map(c => c.tag), ["0x49badec", "0x49baded", "latest"]);
+});
 
 test("v3 and v6 each accept only their own exact deployment vector", () => {
   const terms = { ...vector, claimAddress: vector.claim, refundAddress: vector.refund };
@@ -140,7 +149,7 @@ test("a local floor is mandatory independently in each direction and historical 
     assert.equal((await checkSwap(healthy, n, direction, who, min)).key, key);
     assert.ok(healthy.calls.some(c => c.name === "version" && c.tag === toQuantity(tip.number - 150)));
     for (const bad of [{ pruned: true }, { before: word(0) }, { after: word(1) }, { noBlock: true },
-      { probeVersion: word(0) }, { history: "0x" }, { history: word(1) }]) {
+      { probeVersion: word(0) }, { history: "0x" }, { history: word(1) }, { age: 0 }, { age: -3 }]) {
       await assert.rejects(checkSwap(rpc({ history: word(0), ...bad }), n, direction, who, min), /historical/);
     }
   }
@@ -186,8 +195,37 @@ test("recorded Base lock headers pass at exactly the solver margin, never a full
   }
 });
 
+test("five seconds of accepted tip lag cannot create a margin or a claim window", () => {
+  const stale = { ...tip, timestamp: now - 5 };
+  const advanced = { ...tip, number: tip.number + 25 };
+  const tightReceive = { ...receive, refundLocktime: now + 12800 };
+  const tightSend = { ...note, evmTimeoutBlock: tip.number + 9000 };
+  checkWindows(tightReceive, "receive", tip, now, true);
+  checkWindows(tightSend, "send", tip, now, false);
+  for (const header of [stale, advanced]) {
+    assert.throws(() => checkWindows(tightReceive, "receive", header, now, true), /margin/);
+    assert.throws(() => checkWindows(tightSend, "send", header, now, false), /claim window/);
+  }
+  checkWindows({ ...tightSend, evmTimeoutBlock: tip.number + 9025 }, "send", stale, now, false);
+  assert.throws(() => checkWindows({ ...note, refundLocktime: now + 32199 }, "send", stale, now, true), /margin/);
+});
+
+test("budget both sequential receive observations against polling, validity and claim time", () => {
+  const check = changes => checkWindows({ ...receive, ...changes }, "receive", tip, now, true);
+  const slow = { minConfirmations: 2501, minAgeSeconds: 500 };
+  assert.throws(() => check(slow), /polling/);
+  assert.throws(() => check({ ...slow, validUntil: now + 5000 }), /polling/);
+  const medium = { minConfirmations: 901, minAgeSeconds: 180 };
+  assert.throws(() => check({ ...medium, refundLocktime: now + 2085 }), /claim window/);
+  assert.throws(() => check({ ...medium, validUntil: now + 570 }), /quote/);
+  check({ ...medium, validUntil: now + 571, refundLocktime: now + 2370 });
+  checkWindows({ ...note, ...slow }, "send", tip, now, true);
+  assert.throws(() => checkWindows({ ...note, minConfirmations: 4801, validUntil: now + 5000 },
+    "send", tip, now, true), /polling/);
+});
+
 test("observation and inclusion must still fit after approval, expired quotes do not block safe disclosure", () => {
-  const n = { ...receive, validUntil: now + 99 };
+  const n = { ...receive, validUntil: now + 197 };
   checkWindows(n, "receive", tip, now, true);
   assert.throws(() => checkWindows(n, "receive", tip, now + 1, true), /quote expires/);
   checkWindows(n, "receive", { ...tip, timestamp: now + 100 }, now + 100, false);

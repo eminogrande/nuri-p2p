@@ -1,8 +1,8 @@
 // Run the real CLI files without installing or opening a solver checkout.
-// Only the worktree's Arkade helpers and pure byte encoders are real.
+// Exercise the real nonce retry loop with inert provider methods in the stubs.
 export async function resolve(specifier, context, next) {
   if (!/\/scripts\/arkade-(client|receive)\.mjs$/.test(context.parentURL)) return next(specifier, context);
-  if (specifier.startsWith("/root/nuri-p2p/src/arkade-")) {
+  if (specifier.startsWith("/root/nuri-p2p/src/")) {
     return next(new URL("../../src/" + specifier.split("/").pop(), import.meta.url).href, context);
   }
   if (specifier === "@scure/base" || specifier === "@noble/hashes/sha2.js") return next(specifier, context);

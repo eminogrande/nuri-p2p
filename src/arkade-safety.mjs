@@ -17,6 +17,8 @@ if (sha256(artifact) !== "0x" + checksum?.[1]) throw new Error("ERC20Swap ABI ch
 export const swap = new Interface(JSON.parse(artifact).abi);
 export const V6 = proof.address;
 export const USDC = TOKENS.USDC.address.toLowerCase();
+export const POLLS = { send: 240, receive: 180 };
+export const POLL_SECONDS = 5;
 const token = new Interface(["function decimals() view returns (uint8)"]);
 
 // Only fixed local diagnostics may reach the console. Ethers and SDK errors can
@@ -94,6 +96,7 @@ export function lockTerms(note, direction, signer) {
 async function view(provider, name, args, block = "latest") {
   const decimals = name === "decimals";
   const data = (decimals ? token : swap).encodeFunctionData(name, args);
+  // Ethers v6 ignores a positional tag in provider.call(tx, tag), silently reading latest.
   const word = await provider.send("eth_call", [{ to: decimals ? USDC : V6, data }, block]);
   if (!isHexString(word, 32)) refuse("unreadable contract response");
   return word.toLowerCase();
@@ -135,16 +138,21 @@ export function checkWindows(note, direction, tip, now, funding, margin = proces
   if (!Number.isSafeInteger(ark) || ark <= now || ark > 0xffffffff || blocks <= 0) refuse("expired or invalid refund deadline");
   // The solver sizes to whole Unix seconds with zero spare margin. Allow
   // only the fractional second lost between quote and observation on receive.
-  const early = now + Math.ceil(blocks / 5);
+  const fastBlocks = blocks - (now - tip.timestamp) * 5;
+  const early = now + Math.ceil(fastBlocks / 5);
   const late = now + Math.ceil(blocks / 4);
   const send = direction === "send";
   if (send ? late + gap > ark : ark + gap > early) refuse("insufficient refund ordering margin");
-  // Reserve one minute for inclusion and polling beyond the slower of depth and age.
-  const observe = Math.max(Math.ceil((depth - 1) / 4), age) + 60;
+  // Receive waits for the solver to observe Base, then observes the Arkade
+  // payout. Send can start observing Base as soon as the solver locks.
+  const period = Math.max(Math.ceil((depth - 1) / 4), age) + 60;
+  const observe = (send ? 1 : 2) * period;
+  if (funding && observe > (POLLS[direction] - 1) * POLL_SECONDS)
+    refuse("observation exceeds the polling window");
   if (funding && (!Number.isSafeInteger(note.validUntil) || note.validUntil <= now + observe))
     refuse("quote expires before funding can be observed");
   const required = 1800 + (funding ? observe : 0);
-  if (send ? blocks < required * 5 : ark - now < required) refuse("insufficient claim window");
+  if (send ? fastBlocks < required * 5 : ark - now < required) refuse("insufficient claim window");
 }
 
 export async function checkSwap(provider, note, direction, signer, { funding = true, minimum } = {}) {
@@ -173,7 +181,8 @@ async function probeBlock(provider, tip, depth) {
   const height = tip.number - depth + 1;
   if (height < 1) refuse("insufficient Base history");
   const block = await provider.getBlock(height);
-  if (block?.number !== height || !Number.isSafeInteger(block.timestamp) || block.timestamp <= 0)
+  if (block?.number !== height || !Number.isSafeInteger(block.timestamp) ||
+      block.timestamp <= 0 || block.timestamp >= tip.timestamp)
     refuse("historical Base block unavailable");
   return block;
 }

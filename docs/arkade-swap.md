@@ -45,13 +45,23 @@ can differ from this checkout. See [Audit B](reviews/audit-arkade-scripts.md) fo
 | BTC → USDC, `nuri-swap.mjs <sats>` | `NURI_MIN_USDC_UNITS` in millionths of USDC | Solver's quoted `evm_refund_address` |
 | USDC → BTC, `nuri-receive.mjs <units>` | `NURI_MIN_SATS` in sats | Local request and the account that sends the lock |
 
+**Receive funding is disabled by default.** Each receive invocation, including an alternating
+flow's receive round, requires `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` in addition to
+the minimum. This accepts the weaker off-chain policy described below. The pinned SDK
+omits confirmation status. Base blocks measure elapsed progress and cannot prove Arkade
+or Base confirmation depth for an Arkade payout. Independent confirmation evidence
+requires an SDK change outside this repository. Send has no such opt-out.
+
 Supply a positive decimal integer for that invocation. There is no default floor. The clients
 check the quote, x-only solver key, both Taproot scripts, derived covenant and five-argument
 calldata. Before approval or funding they read Base chain ID 8453, the [v6 deployment](../proofs/erc20swap-v6-deploy.json)
 runtime hash and version, Base USDC code and six decimals, and compare the exact key with
-`hashValues`. Before spending, the endpoint must show the public second send lock present
+`hashValues`. The deployment proof's key vector uses a synthetic token. The live Base
+USDC address comes from [the token constants](../src/constants.mjs#L13-L16).
+Before spending, the endpoint must show the public second send lock present
 at block 77,311,468 and cleared at 77,311,469. It must also serve v6 and the proposed
-key at the required observation depth. An endpoint returning zeros for history fails.
+key at the required observation depth, with a header older than the tip. An endpoint
+returning zeros for history fails.
 The ABI and source pin live in `src/abi/`. The vendored contracts and Forge tests cover v3.
 The shared `swapKey` requires a version. Legacy v3 tools must import `swapKeyV3` explicitly.
 An untracked recovery tool using the old name needs `import { swapKeyV3 as swapKey }`
@@ -64,9 +74,15 @@ in its existing import from `src/evm-htlc.mjs` before using this revision.
   solver leaves zero slack by design at equal settings. Both estimates round up to whole
   Unix seconds for ordering. This allows less than one second of receive-side rounding
   drift. A full second short still fails. The claim window uses the unrounded block count.
-  The client rejects a future tip or one over five seconds old. It reserves
-  1,800 s to claim and, before funding, time for depth and age plus 60 s for inclusion and
-  polling. Quote validity must cover observation even after approval.
+  The client rejects a future tip or one over five seconds old. The fast bound deducts
+  five blocks per second of accepted tip lag. The slow bound starts at the current time.
+  Reserve 1,800 s to claim plus one observation period on send or two on receive. The
+  solver first observes the Base lock, then the client observes the Arkade payout.
+  Each period takes the longer of depth at 0.25 s per block interval or minimum age,
+  plus 60 s for inclusion and polling. All periods must fit the quote and the last poll
+  (1,195 s on send or 895 s on receive). Approval and lock attempts repeat authorization
+  after each nonce lookup, including retries. Send resolves the claim nonce before its
+  final identity, depth and window checks.
 - Before disclosure the client checks the signer, deployment, key and remaining windows again.
   It requires the exact Base lock now and at `tip - depth + 1`, with sufficient elapsed block
   time. Floors are 151 confirmations and 30 s. Stricter quoted limits apply. Missing history
