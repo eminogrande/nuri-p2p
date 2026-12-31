@@ -154,21 +154,49 @@ async function competition(t, direction, mutate = () => {}) {
     };
     return mutate(quote) ?? quote;
   };
-  const bidder = (value, card) => startStubOpenRfqBidder({
+  const bidder = (value, { card, expired } = {}) => startStubOpenRfqBidder({
     relayUrl: testRelay.url, pair, answer, card,
-    price: open => ({ ...stubPrice(open), to_amount: String(value) }),
+    price: open => ({
+      ...stubPrice(open), to_amount: String(value),
+      ...(expired ? { valid_until: open.bids_until - 60 } : {}),
+    }),
   });
-  const bidders = await Promise.all([bidder(send ? 155000 : 348), bidder(send ? 160000 : 350), bidder(999999, {})]);
+  const bidders = await Promise.all([
+    bidder(send ? 155000 : 348), bidder(send ? 160000 : 350),
+    bidder(999999, { card: {} }), bidder(999998, { expired: true }),
+  ]);
   t.after(async () => { await Promise.all(bidders.map(b => b.close())); await testRelay.close(); });
   await Promise.all(bidders.map(b => b.ready));
   return { url: testRelay.url, bidders };
 }
 
+function auction(log) {
+  const match = log.match(/^open RFQ (\{.*\})$/m);
+  assert.ok(match, log);
+  return JSON.parse(match[1]);
+}
+
 for (const direction of ["send", "receive"]) {
   test(direction + " chooses the best signed eligible bid and reaches the guarded simulated claim", pinned, async t => {
-    const { url, bidders: [low, high, unsigned] } = await competition(t, direction);
+    const { url, bidders: [low, high, unsigned, expired] } = await competition(t, direction);
     const { code, log, notes } = await runClient(t, direction, "complete", url);
     assert.equal(code, 0, log);
+    const proof = auction(log);
+    for (const stub of [low, high, unsigned, expired]) {
+      assert.deepEqual(stub.received.map(r => r.event.id), [proof.open.id]);
+      assert.equal(stub.published.length, 1);
+      assert.ok(verifyEvent(stub.published[0]));
+    }
+    const eligible = proof.bids.filter(b => Object.values(b.checks).every(check => check === "ok"));
+    assert.deepEqual(eligible.map(b => [b.id, b.fromAmount, b.toAmount, b.best]), [
+      [high.published[0].id, proof.open.payload.amount, direction === "send" ? "160000" : "350", true],
+      [low.published[0].id, proof.open.payload.amount, direction === "send" ? "155000" : "348", false],
+    ]);
+    assert.equal(proof.rankedBest, high.published[0].id);
+    assert.equal(proof.bids.find(b => b.id === unsigned.published[0].id).checks.card, "refused");
+    // The pinned SDK drops expired replies before returning ranked candidates.
+    assert.ok(!proof.bids.some(b => b.id === expired.published[0].id));
+    assert.equal(expired.directed.length, 0);
     assert.equal(low.directed.length, 0);
     assert.equal(unsigned.directed.length, 0);
     assert.equal(high.directed.length, 1);
@@ -179,6 +207,65 @@ for (const direction of ["send", "receive"]) {
       ["WALLET approve saved", "WALLET lock saved", "WALLET claim-arkade saved"]);
   });
 }
+
+test("a below-floor bid and a higher bid from the wrong signer cannot open a directed request", pinned, async t => {
+  const { url, bidders: [low, high] } = await competition(t, "send");
+  const { code, log, notes } = await runClient(t, "send", "complete", url, {
+    NURI_MIN_USDC_UNITS: "155001", SOLVER_NOSTR_PUBKEY: low.pubkey,
+  });
+  assert.equal(code, 1, log);
+  assert.match(log, /no eligible bid/);
+  const proof = auction(log);
+  assert.equal(proof.rankedBest, null);
+  const refused = stub => Object.entries(proof.bids.find(b => b.id === stub.published[0].id).checks)
+    .filter(([, result]) => result === "refused").map(([name]) => name);
+  assert.deepEqual(refused(low), ["minimum"]);
+  assert.deepEqual(refused(high), ["requested_solver"]);
+  assert.equal(low.directed.length + high.directed.length, 0);
+  assert.doesNotMatch(log, /WALLET/);
+  assert.deepEqual(notes, []);
+});
+
+test("the good bid still settles alongside an under-floor, wrong-signer and expired bid", pinned, async t => {
+  const { url, bidders } = await competition(t, "send");
+  const [low, high, , expired] = bidders;
+  // A real signature on someone else's valid card must not authorize this bidder.
+  const impostor = await startStubOpenRfqBidder({
+    relayUrl: url, pair: PAIR, card: low.card,
+    price: open => ({ ...stubPrice(open), to_amount: "170000" }),
+    answer: request => ({ type: "rfq_refusal", v: 1, rfq_id: request.rfq_id, reason: "rate_limited" }),
+  });
+  bidders.push(impostor);
+  await impostor.ready;
+  const { code, log } = await runClient(t, "send", "complete", url, { NURI_MIN_USDC_UNITS: "160000" });
+  assert.equal(code, 0, log);
+  const proof = auction(log);
+  const bid = stub => proof.bids.find(b => b.id === stub.published[0].id);
+  assert.equal(bid(low).checks.minimum, "refused");
+  assert.equal(bid(impostor).checks.signature, "ok");
+  assert.equal(bid(impostor).checks.card, "refused");
+  assert.equal(expired.published.length, 1);
+  assert.equal(bid(expired), undefined);
+  assert.equal(proof.rankedBest, high.published[0].id);
+  assert.deepEqual([low, impostor, expired, high].map(b => b.directed.length), [0, 0, 0, 1]);
+  assert.deepEqual(log.match(/WALLET .*/g), ["WALLET fund saved", "WALLET claim-usdc saved"]);
+});
+
+test("a changed signer or expired directed quote stops before any wallet action", pinned, async t => {
+  await Promise.all(["solver_pubkey", "valid_until"].map(async field => {
+    const { url, bidders: [low, high] } = await competition(t, "send", quote => {
+      quote[field] = field === "solver_pubkey" ? low.pubkey : Math.floor(Date.now() / 1000) - 1;
+    });
+    const { code, log, notes } = await runClient(t, "send", "complete", url);
+    assert.equal(code, 1, log);
+    assert.equal(auction(log).rankedBest, high.published[0].id);
+    assert.match(log, new RegExp("directed quote refused: " + field));
+    assert.equal(high.directed.length, 1);
+    assert.equal(low.directed.length, 0);
+    assert.doesNotMatch(log, /WALLET/);
+    assert.deepEqual(notes, []);
+  }));
+});
 
 test("open checks refuse before spending and never disclose against incomplete evidence", pinned, async t => {
   const { url } = await competition(t, "send");

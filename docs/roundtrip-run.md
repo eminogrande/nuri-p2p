@@ -1,6 +1,7 @@
 # Arkade BTC ↔ Base USDC runbook
 
-For signed bids and the two-agent `--open` test, see [open requests](open-rfq.md).
+For signed bids, [ranking and eligibility](open-rfq.md#what-the-clients-check)
+and the two-agent `--open` test, see [open requests](open-rfq.md).
 For a fresh solver, follow [Carol's setup](stranger-guide.md#join-as-a-new-solver-on-an-existing-host)
 and the [third solver drill](#third-solver-drill).
 The HTTP examples below have different defaults for minimums and receive consent.
@@ -202,6 +203,53 @@ Check the [open proof requirements](open-rfq.md#two-agent-evidence) for
 both steps. Stop the bidder and private relay with Ctrl-C after all swaps
 are reconciled. Use a fresh terminal with the original Carol variables for
 the final balance check. The HTTP rounds below use **two** agents only.
+
+## Verify competition on the private relay
+
+Use the three-agent wiring above. Run Bob and Carol in [answer mode](open-rfq.md#answer-and-advertise)
+on the same loopback relay. Reconcile existing swaps first. Keep one process
+per solver wallet. Choose different corridor fees and an input both can cover.
+For [Alice's competition round](open-rfq.md#two-competing-solvers-on-mainnet),
+Bob used 50 basis points in memory and Carol used zero. Use `feeBps` on
+receive. The pin [omits a receive market with a flat BTC fee](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-core/src/core/registryCard.ts#L565-L579)
+because the card expresses flat fees in input units.
+
+1. Run `DRY_RUN=1` with the same input once per possible solver. Require both
+   float projections to pass. The round-trip driver pins its configured peer,
+   so use it for **preflight only** when comparing two eligible signers.
+2. With `SOLVER_NOSTR_PUBKEY` unset, use the [standalone open client](open-rfq.md#request-and-select)
+   and an explicit floor. A preview is a separate auction. Only `--open --fund`
+   can settle the new auction. Record both bid IDs, outputs, checks and expiry
+   for that single open ID. Verify only the winner received a directed request.
+3. Check both solvers' EVM swap tables before the request, during bidding
+   and after bid expiry. Match the open ID, directed RFQ ID and payment hash.
+   Expect no new row at the loser and a claimed row at the winner. Check for
+   any change in the loser's committed sats and balances.
+4. Verify the approval if needed, both Arkade transaction IDs, Base receipts,
+   and v6 events for the payment hash. On receive, Alice fixes the amount,
+   timeout, token and refund account. Use v6 `hashValues` with each possible
+   claim account and read `swaps(key)` for both. The losing key is hypothetical.
+   Verify only the winning key was locked and that it cleared by claim.
+   Stop on any live or unreadable lock. Never infer a refund from a timeout.
+
+To recheck the [recorded round](../proofs/roundtrip-open-1798758934679-1-alice.json)
+with an archive-capable Base RPC, run these read-only calls. At block
+77,842,845 expect `true` for Carol and `false` for Bob. At 77,843,248
+expect `false` for both. The claim receipt and event identify how the
+winning lock cleared.
+
+```bash
+v6=0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B
+carol=0xab97a0d4d4957b8e1abf8c740fceefe91560311a903aebd1a40f4daa53b4df8f
+bob=0xfbf9bbad71beee5beeaddfe5d334487c14d3485f20687628415acb4226a599bf
+for block in 77842845 77843248
+do
+  for key in "$carol" "$bob"
+  do
+    cast call --rpc-url "$BASE_RPC" --block "$block" "$v6" 'swaps(bytes32)(bool)' "$key"
+  done
+done
+```
 
 ## Install and verify
 
