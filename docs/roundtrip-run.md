@@ -1,294 +1,259 @@
-# Round trips: the float arithmetic, the plan, and the run procedure
+# Two-agent runbook for Arkade BTC ↔ Base USDC
 
-Status: **no round has been executed.** The fix round (PR #13, branch
-`fix/arkade-funding-disclosure`, head `43d52f2`) rewrote both client scripts with
-pre-funding and pre-disclosure guards. Running rounds against the currently
-installed (pre-fix) clients would burn float that the fixed clients need, so the
-run waits until the fixed clients are merged and installed.
+**No completed round-trip series is recorded on this revision.**
+The client checks and `--agent` selection are merged. The two earlier
+[send proofs](arkade-swap.md) predate those checks. The
+[reverse run](reviews/evm-wallet-adapter-review.md#f5--major--receiving-a-quote-does-not-reserve-spendable-arkade-sats)
+required manual Arkade funding.
 
-Everything below is read-only analysis. Reproduce it with:
+**Hold new mainnet funding.** [Audit B](reviews/audit-arkade-scripts.md) found three mature
+v6 locks totaling 600,000 USDC units (0.60 USDC) still open at its snapshot.
+Reconciliation, refunds, autonomous receive and independent Bitcoin depth are unverified.
+Run the read-only checks and dry run only. The live procedure below is for an attended run
+after recovery, explicit owner authorization and acceptance of the receive limitations.
 
-```
-node scripts/arkade-float-plan.mjs              # the balanced plan
-PLAN=inherited node scripts/arkade-float-plan.mjs # the plan that was inherited
-```
+## Install and verify
 
-The script reads the balances, never signs and never sends.
+The [driver](../scripts/arkade-roundtrip.mjs) needs **both** agents on the same host.
+It reads two local wallet databases per agent, solver records and private notes. For two
+friends on separate machines use the [one-side guide](stranger-guide.md) instead.
 
----
+1. Follow [installation](stranger-guide.md#install-both-checkouts) with Node 22 and build the
+   pinned solver. For a fresh rehearsal [initialize both roles](stranger-guide.md#create-your-wallets-and-config).
+   For an existing installation preserve all keys, notes, configs and databases. Use local
+   wiring with the actual addresses and storage paths. Never put secrets in tracked files.
+2. Install and compare the copies on every revision. Stop unless the exact pin matches
+   and the ABI and all three file comparisons print `OK`.
 
-## 1. The float, right now
-
-| agent | Arkade identity | Arkade sats (client view / daemon view) | EVM address | USDC units | ETH |
-|---|---|---|---|---|---|
-| alice | `client` | 3,021 (351 + 2,670) / 3,021 | `0x01735e2D0d52C57434c1119Bb3D3e9b6574F8843` (MAKER) | 2,795 | 0.002251713411094120 |
-| bob | `solver` | 0 / 0 | `0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa` (TAKER) | 976,331 | 0.000608144326338348 |
-
-Both Arkade coins of the `client` identity are preconfirmed and expire 2027-01-29.
-The `solver` identity has three coins (330, 330, 500) and all three are spent.
-
-Each agent has **two views** of its own Arkade identity, and this matters:
-
-* the client script spends from `<live repo>/swaps/arkade-<role>.sqlite`
-* the solver daemon spends from `<live repo>/swaps/solver-data-<agent>/ark.sqlite`
-
-They are separate sqlite files over the same identity. A coin claimed through one
-view is only visible in the other after that view syncs from the operator.
-
-Gas is **not** a constraint. The earlier real rounds cost 78,285 gas for the
-v6 lock, 54,768 for the claim and about 52,000 for the ERC20 approval, at
-5.5-6.0M wei per gas on Base: 782 nETH for approve+lock and 329 nETH for a
-claim. Ten rounds cost about 11 nETH per agent, against 0.00225 ETH and
-0.00061 ETH on the two addresses.
-
-## 2. What one round costs
-
-The corridor (live config, both daemons): `minSats 330`, `maxSats 500`,
-`minUnits 10000`, `maxUnits 300000`, `feeBps 0`, `feeFlatSats 0`. The fee is
-zero, so the payout is the full amount.
-
-At the observed price of about **49,300-49,500 USD/BTC** (Coinbase spot, the
-feed the solver quotes from), one sat is about 493-495 USDC units:
-
-| direction | request | quote | who pays |
-|---|---|---|---|
-| send (BTC -> USDC) | 330 sats (corridor floor) | about 162,800-163,100 USDC units | the client funds the Arkade covenant with 330 sats; the solver locks the USDC |
-| receive (USDC -> BTC) | about 163,000 USDC units (the smallest amount that still quotes 330 sats) | 330 sats | the client locks the USDC on Base; the **solver** funds the Arkade covenant with 330 sats |
-
-The unit figures move with the price. The driver recomputes them per round from
-the live feed and records both the request and the quote it got.
-
-**The dust rule is a hard floor.** A change below 330 sats is unspendable, so a
-spend that would leave one fails instead of quietly losing sats (an earlier run
-lost a 309 sat change that way). The `client` identity's 351 sat coin can only
-be spent exactly.
-
-## 3. The plan that the float supports
-
-The plan inherited with the first driver was: odd rounds are BTC -> USDC with
-alice as the RFQ client, even rounds are USDC -> BTC with bob as the client.
-On this float that plan **drains both rails in one direction only**:
-
-| round | direction | client | solver | Arkade drain | USDC drain |
-|---|---|---|---|---|---|
-| odd | send | alice | bob | `client` identity -330 sats, `solver` identity +330 sats | TAKER -162,9xx units, MAKER +162,9xx units |
-| even | receive | bob | alice | `client` identity -330 sats (the solver funds), `solver` identity +330 sats | TAKER -162,9xx units, MAKER +162,9xx units |
-
-Bob's USDC leaves in **every** round and never comes back; the `client`
-identity's sats leave in every round and only half of them come back. The
-arithmetic: bob would need 10 x 162,9xx = about 1,629,000 units and has 976,331,
-so the inherited plan runs **5 rounds with no top-up** and needs **about 653,000
-USDC units** on `0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa` for ten. The
-number moves with the price: it is `10 x 330 x price / 100 - 976,331` units.
-The `client`
-identity would end on 1,371 sats, so **no sats top-up** is needed; ETH is
-ample either way.
-
-The plan the driver runs instead is a four round cycle that returns every
-balance to where it started:
-
-| round | direction | client | solver | Arkade drain | USDC drain | ETH drain |
-|---|---|---|---|---|---|---|
-| 1 | send | alice | bob | `client` -330, `solver` +330 | TAKER -U, MAKER +U | TAKER -782 nETH (approve+lock), MAKER -329 nETH (claim) |
-| 2 | receive | bob | alice | `client` -330 (solver funds), `solver` +330 | TAKER -U, MAKER +U | TAKER -782 nETH, MAKER -329 nETH |
-| 3 | send | bob | alice | `solver` -330, `client` +330 | MAKER -U, TAKER +U | MAKER -782 nETH, TAKER -329 nETH |
-| 4 | receive | alice | bob | `solver` -330 (solver funds), `client` +330 | MAKER -U, TAKER +U | MAKER -782 nETH, TAKER -329 nETH |
-
-with U about 162,8xx units per round. After four rounds every balance is back
-where it started, so the tenth round is exactly as affordable as the first.
-
-**Rounds reachable with no top-up: 10 of 10 on this plan.** The minimum top-up
-for ten rounds is **0 USDC units, 0 sats and 0 ETH**: the float already covers
-it. The ending balances would be alice about 328,900 USDC units + 2,691 sats
-and bob about 650,200 USDC units + 330 sats, with 0.00225 and 0.00060 ETH
-left. (`scripts/arkade-float-plan.mjs` prints the exact numbers at the price of
-the moment.)
-
-Two rounds per direction in each cycle, so over ten rounds: five BTC -> USDC
-rounds and five USDC -> BTC rounds, and each agent is the RFQ client five times
-and the solver five times.
-
-### Why the plan is ordered the way it is
-
-* Round 1 has to be a send round with alice as the client. MAKER holds 2,795
-  USDC units, below the corridor's 10,000 unit floor, so MAKER cannot lock USDC
-  until it has been paid for a round. A receive round with bob as the client
-  would need MAKER to lock. The first round therefore has to pay MAKER first.
-* The receive rounds are the risky ones: the solver has to fund the Arkade
-  covenant after the client has locked USDC on Base. That is the path the
-  three stranded v6 locks came from. The driver watches the recovery note
-  (written before any funds move) and kills the round if the solver's own view
-  of its Arkade float cannot cover the quoted covenant, so the USDC is not
-  locked. The residual risk is a stale second view: see section 6.
-* The solver's covenant funding is an exact fit in round 4 (the `solver`
-  identity holds exactly 330 sats and the change is 0, which is allowed). If
-  the price moves enough for the quote to ask for 331 sats, the solver cannot
-  fund it. That is a refusal, and the driver stops; it never tops up.
-
-## 4. What the driver does now
-
-`scripts/arkade-roundtrip.mjs` runs the plan above and is ready for the fixed
-clients. Against the pre-fix clients it is not, and must not be used with them.
-
-* **Plan, not parity.** The four round cycle is explicit in the code and can be
-  overridden with `PLAN_JSON`.
-* **Float gate before anything moves.** Each round checks the Arkade sats of
-  the identity that has to fund the covenant (the client in a send round, the
-  solver in a receive round), the USDC units of the address that has to lock,
-  and the ETH of both addresses. The check is against the float the *plan*
-  leaves behind, not only today's balance: the claim of two rounds ago is what
-  funds the covenant now. A shortfall stops the run before a single signature.
-  `scripts/arkade-float-model.mjs` holds that arithmetic, shared with the float
-  plan.
-* **The fixed clients' guards are set explicitly.** `NURI_MIN_USDC_UNITS` for
-  BTC -> USDC, `NURI_MIN_SATS` for USDC -> BTC, both derived from the live
-  price with a 1% tolerance (`NURI_MIN_TOLERANCE_BPS`), and
-  `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` for the receive direction, which
-  the fixed receive client refuses without.
-* **The quote is recorded.** The driver reads the recovery note the client
-  writes before it funds, and records `refund_locktime`, `evm_timeout_block`,
-  `valid_until`, `min_confirmations` (151), `min_age_seconds` (30), the amounts
-  and the swap key, together with the observed margins: the Arkade refund
-  window in seconds, the Base timeout in blocks and in seconds, and how long
-  the quote stays valid.
-* **Refusals are reported verbatim.** The `FAILED: ...` line of the client is
-  copied into the round evidence as it was printed. There is no blind retry: a
-  refusal stops the run.
-* **A stranded lock stops the run.** After a failure the driver reads the v6
-  contract: `swaps(key)` is true while a swap is neither claimed nor refunded.
-  If it is, the driver records the note, the key, the timelock block, the
-  units and the refund address, and stops. It never refunds on its own.
-
-Evidence per round: `proofs/roundtrip-<n>-<client>.json` (the round, the quote
-and its margins, the note path, the swap proof, the solver row with its state
-and events, the Base receipts with their block numbers and gas used, the Arkade
-leg txids, and the balances before and after) plus `proofs/roundtrip-summary.json`
-for the run.
-
-## 5. The run procedure
-
-The install and the first round are the reviewer's step. This is what has to
-happen, in this order.
-
-### 5.1 Install the merged client scripts
-
-The client scripts run from the pinned solver checkout, next to
-`nuri-arkade.mjs`. They are installed as `nuri-swap.mjs` (BTC -> USDC) and
-`nuri-receive.mjs` (USDC -> BTC), with `arkade-client.mjs` and
-`arkade-receive.mjs` as the same content under the repo names.
-
-The scripts are the fixed clients of PR #13 plus the `--agent` plumbing. The
-plumbing is its own commit on `t3/agent-plumbing-on-fixed-clients`, a small
-diff on top of the fixed clients (`docs/agent-plumbing.patch` is the same diff,
-for review without switching branches). Merge order: PR #13 first, then the
-plumbing.
-
-```
-cd /root/arkade-solver
-cp /root/nuri-p2p/scripts/arkade-client.mjs   nuri-swap.mjs
-cp /root/nuri-p2p/scripts/arkade-client.mjs   arkade-client.mjs
-cp /root/nuri-p2p/scripts/arkade-receive.mjs  nuri-receive.mjs
-cp /root/nuri-p2p/scripts/arkade-receive.mjs  arkade-receive.mjs
-```
-
-The scripts are copies, not symlinks, so a pull does not change them: install
-again after every merge.
-
-### 5.2 Verify the installed copies match the repo, byte for byte
-
-```
-cd /root/arkade-solver
-sha256sum nuri-swap.mjs nuri-receive.mjs
-sha256sum /root/nuri-p2p/scripts/arkade-client.mjs /root/nuri-p2p/scripts/arkade-receive.mjs
-```
-
-The two lists must be identical, pair by pair. The same check for the aliases:
-
-```
-sha256sum arkade-client.mjs arkade-receive.mjs
-```
-
-### 5.3 Check the wiring and the balances
-
-```
+```bash
 cd /root/nuri-p2p
-node scripts/arkade-side.mjs doctor
-node scripts/arkade-float-plan.mjs
+git rev-parse HEAD
+git -C /root/arkade-solver rev-parse HEAD
+# Expected solver commit 59e87dc080f0d9209e68dc65925e2411ed829353
+sha256sum -c src/abi/erc20swap-v6.sha256
+cp scripts/arkade-wallets.mjs /root/arkade-solver/nuri-arkade.mjs
+cp scripts/arkade-client.mjs /root/arkade-solver/nuri-swap.mjs
+cp scripts/arkade-receive.mjs /root/arkade-solver/nuri-receive.mjs
+sha256sum scripts/arkade-wallets.mjs scripts/arkade-client.mjs scripts/arkade-receive.mjs |
+  sed -e 's|scripts/arkade-wallets|/root/arkade-solver/nuri-arkade|' \
+      -e 's|scripts/arkade-client|/root/arkade-solver/nuri-swap|' \
+      -e 's|scripts/arkade-receive|/root/arkade-solver/nuri-receive|' |
+  sha256sum -c -
 ```
 
-`doctor` prints the wiring, whether the installed scripts are there, whether
-the live config matches the expected key, and the balances of both agents.
-`arkade-float-plan.mjs` prints the plan against the float as it is at that
-moment.
+## Check the float
 
-### 5.4 Run the rounds
+Float means the assets each party can actually spend. Use the private wiring from the
+guide in every terminal. Start in a clean shell. These commands do not start a daemon.
 
-```
+```bash
 cd /root/nuri-p2p
-ROUNDS=10 node scripts/arkade-roundtrip.mjs
+umask 077
+export AGENTS_FILE="$PWD/swaps/agents.json"
+unset PLAN_JSON PLAN START_ROUND RECEIVE_UNITS NOSTR_RELAY SOLVER_CONFIG_JSON
+node scripts/arkade-side.mjs doctor --agent alice
+node scripts/arkade-side.mjs doctor --agent bob
+ROUNDS=1 timeout 30s node scripts/arkade-float-plan.mjs
 ```
 
-Add `DRY_RUN=1` first: the preflight then runs for every round and nothing is
-signed or sent, so the plan and the float can be checked before a sat moves.
+- Require matching private config keys, the correct public addresses and distinct
+  identities. Doctor reads Base via the selected config. It checks the send file's
+  existence and local daemon balances. It does not check the listener or prove sync.
+- The [planner](../scripts/arkade-float-plan.mjs) reads PublicNode's Base RPC
+  and Coinbase. Its first pass reports `rounds the float supports with no top-up` and
+  the first `STOPPED:` reason. Its top-up simulation can loop indefinitely on missing
+  send sats or unusable change. Exit 124 means the time limit fired. Treat the run as blocked.
+  The simulation never deposits anything. Treat top-up estimates as provisional.
+- For each agent compare `swaps/arkade-<role>.sqlite` and
+  `swaps/solver-data-<agent>/ark.sqlite`. They track the same wallet. **Never add
+  the views.** A missing view, an unsynced claim or an already spent coin makes the
+  projection unreliable. Check the actual spender's spendable outputs and expiry.
+  The model requires change of zero or at least 330 sats.
+- A successful preview consumes solver capacity while its quote remains live. Our
+  configs cap each solver at 1,000 sats across active requests, including quoted rows.
+  Three 330-sat requests can leave just 10 sats of capacity. Wait for earlier rows to
+  clear and reconcile any stuck ones. Capacity does not reserve usable coins.
 
+### Who pays each round
+
+| Round | Client action | Solver | Funds Arkade BTC | Locks Base USDC |
+|---|---|---|---|---|
+| 1 | Alice sends BTC | Bob | Alice | Bob |
+| 2 | Bob sends USDC to receive BTC | Alice | Alice | Bob |
+| 3 | Bob sends BTC | Alice | Bob | Alice |
+| 4 | Alice sends USDC to receive BTC | Bob | Bob | Alice |
+
+The four rounds repeat. In the first two, Alice pays BTC and Bob pays USDC both times.
+Completing a cycle offsets principal only if amounts match. Price changes,
+rounding, gas and coin selection can change the ending balances. Recalculate before each round.
+
+With the example fees at zero, let `u = BTC/USD spot ÷ 100` millionths of USDC per sat.
+The planner estimates a send of `SEND_SATS` (default 330) at `floor(SEND_SATS × u)` units
+and sizes receive at `ceil(SEND_SATS × u)` units. The solver quotes at its own feed reading.
+The examples set 330–500 sats and 10,000–300,000 units. The planner uses historical gas
+estimates. The driver uses the latest Base fee and requires a 2% send-side USDC cushion
+(`USDC_MARGIN_BPS=200`). Both agents need ETH. This command projects ten rounds.
+
+```bash
+ROUNDS=10 timeout 30s node scripts/arkade-float-plan.mjs
 ```
-DRY_RUN=1 ROUNDS=10 node scripts/arkade-roundtrip.mjs
+
+## Dry run
+
+Use the same terminal. Save any earlier evidence privately first. The driver reuses
+filenames, including on failure. Start with one round, then try the cycle if it passes.
+
+```bash
+DRY_RUN=1 START_ROUND=1 ROUNDS=1 node scripts/arkade-roundtrip.mjs
 ```
 
-Useful environment: `ROUNDS`, `START_ROUND`, `SEND_SATS`, `RECEIVE_UNITS`,
-`PLAN_JSON`, `ROUND_TIMEOUT_MS`, `SOLVER_DIR`, `LIVE_REPO`, `AGENTS_FILE`.
-
-One round at a time is the safer way to run it:
-
-```
-ROUNDS=1 node scripts/arkade-roundtrip.mjs
-ROUNDS=1 START_ROUND=2 node scripts/arkade-roundtrip.mjs
+```bash
+DRY_RUN=1 START_ROUND=1 ROUNDS=4 node scripts/arkade-roundtrip.mjs
 ```
 
-The driver stops at the first round it cannot start or cannot finish, writes
-what it knows into `proofs/roundtrip-summary.json`, and exits non-zero. It
-never starts the next round after a failure.
+Require one `(dry run)` line per requested round, `"firstFailure": null` in the summary
+and a `dry-run` record with `wouldRun` for each step in `swaps/roundtrip-dry-run.json`.
+`completedRounds` stays zero. A `float:` refusal on empty wallets is expected. Failed
+dry runs can also write or overwrite `proofs/roundtrip-<n>-<client>.json`.
+A dry run makes no RFQ, spawns no client and checks neither the daemons nor actual quote terms.
 
-### 5.5 One side at a time (no driver)
+**Limits of the driver on this revision**
 
-The same thing without the driver, for a single swap:
+- At round N the driver replays rounds 1 through N from the **current** snapshot.
+  After live rounds this can count past transfers twice. Recheck the next round against
+  actual balances independently. `RECEIVE_UNITS` changes the client input without changing
+  the amount used by the projection. Leave it unset for this procedure.
+- The driver adds coin objects instead of their numeric values in `arkadeSpendable`.
+  Nonempty totals can appear as `0[object Object]`. The projection separately uses the coin
+  list, but the receive abort check uses the broken total. Even with correct totals its
+  500 ms note poll can lose a race with Base funding. **It cannot prevent a stranded lock.**
+- The driver derives the client's minimum from its own estimate with 1% tolerance
+  (`NURI_MIN_TOLERANCE_BPS=100`). It overrides `NURI_MIN_USDC_UNITS` on send and
+  `NURI_MIN_SATS` on receive. It also sets `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1`
+  on every receive. A preconfirmed payout can pass without Bitcoin L1 depth.
+  Do not use the driver if these defaults exceed the authorized risk.
 
+## Live procedure after the hold is lifted
+
+**These steps can spend real funds.** Require reconciled prior swaps, verified inventory,
+a tested recovery plan and an operator watching both sides. Ensure the two configs match
+the [reviewed policy](arkade-swap.md#client-checks-and-limits) including chain 8453,
+151 confirmations, 30 seconds minimum age, 900 seconds quote validity, direct claims
+and a 7,200-second solver margin. Verify the effective configuration of each daemon.
+
+Start Bob and Alice in **separate terminals**, once each. The watcher can act on old
+rows. Never run two instances over one wallet or database.
+
+```bash
+cd /root/nuri-p2p
+AGENTS_FILE="$PWD/swaps/agents.json" node scripts/arkade-side.mjs solver --agent bob
 ```
-node scripts/arkade-side.mjs client --agent alice --direction send --amount 330
-node scripts/arkade-side.mjs client --agent bob   --direction receive --amount 162800
+
+```bash
+cd /root/nuri-p2p
+AGENTS_FILE="$PWD/swaps/agents.json" node scripts/arkade-side.mjs solver --agent alice
 ```
 
-`arkade-side.mjs` sets the same guard variables the fixed clients demand and
-passes the client's output straight through.
+In the driver terminal, check both listeners. Require `ok: true` and `network: 'bitcoin'`
+twice. Repeat doctor and the float checks after sync.
 
-## 6. The known risks
+```bash
+cd /root/nuri-p2p
+umask 077
+export AGENTS_FILE="$PWD/swaps/agents.json"
+unset PLAN_JSON NOSTR_RELAY QUOTE_ONLY SOLVER_CONFIG_JSON RECEIVE_UNITS
+node --input-type=module -e 'for (const port of [8898, 8899]) console.log(port, await (await fetch("http://127.0.0.1:" + port + "/healthz")).json())'
+```
 
-* **Stranded lock.** In a receive round the client locks USDC on Base before
-  the solver funds the covenant. If the solver cannot fund, the USDC stays
-  locked in the v6 contract until the timelock. Three such locks already exist
-  (600,000 units in total, notes `arkade-receive-275f801f263a`,
-  `arkade-receive-6e44cb4dfaa5`, `arkade-receive-8bc12a94e1ae`, refund address
-  `0x01735e2D0d52C57434c1119Bb3D3e9b6574F8843`). They are out of scope here and
-  are not touched: recovering them is an owner decision.
-* **Stale second view.** The client script and the solver daemon keep separate
-  sqlite files over the same Arkade identity. The driver checks the float in
-  the view of the process that will spend it, but a claim that has not synced
-  into the other view can still make a later spend fail. In a send round that
-  is a refusal; in a receive round it is the strand path above.
-* **Price.** The unit amounts move with the BTC price. The driver sizes each
-  round from the live feed and records the quote it got; the corridor caps the
-  amount at 300,000 units, which is about 600 sats of headroom above 330.
-* **Operator and indexer.** The daemons log Esplora 429s and contract watcher
-  disconnects. That slows balance reads and the depth and age checks (151
-  confirmations, 30 s), it does not corrupt them.
+For identical margin policies select one private file for the clients. The driver
+itself reads Alice's RPC, while the child clients inherit `BASE_RPC`. They also use
+public RPCs for receipts and some nonce checks. The margin file supplies the local
+policy only. An explicit `NURI_ORDER_MARGIN_SECONDS` takes precedence and is never
+reduced. With no override, these examples derive minimum gaps of 7,192 seconds on
+send and 7,199 on receive under the [documented clock bounds](arkade-swap.md#client-checks-and-limits).
 
-## 7. The three stranded locks (out of scope)
+```bash
+export SOLVER_CONFIG="$PWD/swaps/solver-alice.config.json"
+export BASE_RPC="$(node -p 'require(process.env.SOLVER_CONFIG).rails.evm.base.rpcUrl')"
+```
 
-| note | units | timelock block | state |
-|---|---|---|---|
-| `swaps/arkade-receive-275f801f263a.json` | 200,000 | 77,417,858 | matured, not refunded |
-| `swaps/arkade-receive-6e44cb4dfaa5.json` | 200,000 | 77,428,938 | matured, not refunded |
-| `swaps/arkade-receive-8bc12a94e1ae.json` | 200,000 | 77,412,970 | matured, not refunded |
+Run **only round 1**. There is no confirmation prompt. The timeout defaults to 2,700,000 ms.
 
-600,000 units in total. The notes are not touched and no refund is sent.
-`swaps/arkade-receive-7d66c4ca9f52.json` (200,000 units) is already settled.
+```bash
+START_ROUND=1 ROUNDS=1 node scripts/arkade-roundtrip.mjs
+```
+
+### Verify before advancing
+
+1. Preserve the client log in `swaps/roundtrip-logs/`, private note and original keys.
+   Expect one new `proofs/arkade-swap-*.json` or `proofs/arkade-receive-*.json`,
+   `proofs/roundtrip-<n>-<client>.json` and `proofs/roundtrip-summary.json`. Archive
+   the summary before the next invocation. Inspect all logs, database details and
+   failure records privately before sharing anything.
+2. Require `COMPLETED`, exactly one completed round, the expected client and solver,
+   a unique payment hash across runs, a `claimed` solver row, both Base receipts with
+   status 1, and no failure. Verify the actual amounts. On receive, `quote.toAmount`
+   repeats the USDC input. Use `toAmountSats` and the Arkade payout for the output.
+3. Independently match the Base lock, claim event and USDC transfers to chain, v6
+   address, token, amount and beneficiaries. Confirm the lock is cleared. Match the
+   Arkade funding outpoint, spend and payout to the intended wallet and amount.
+   An empty indexer list, a cleared mapping or a client proof alone cannot do this.
+4. Reconcile balances, wait for both wallet views to sync, confirm solver capacity and
+   repeat the dry check. Stop on any missing or inconsistent evidence.
+
+Continue only if receive is authorized and the solver can fund the exact covenant.
+This command runs round 2 alone.
+
+```bash
+START_ROUND=2 ROUNDS=2 node scripts/arkade-roundtrip.mjs
+```
+
+`ROUNDS` is the **inclusive last round**. Set both numbers to 3 for round 3, then
+4 for round 4, verifying between each. For a ten-round proof, continue one round at
+a time through 10 and preserve all ten records. `START_ROUND=2 ROUNDS=1` runs nothing.
+Starting at a later number never resumes a pending swap.
+
+## If a round stops
+
+1. **Do not launch another round, top up a covenant or repeat a spend.** Record the last
+   action, timestamps, `FAILED:` line, IDs and deadlines. Preserve the private notes even
+   if a transaction looks absent. A timeout kills the client and cannot undo a broadcast.
+   A failed claim may have disclosed the secret already.
+2. Look for `firstFailure` and `stranded` in the latest summary. When the driver has seen
+   the new note, it queries v6 `swaps(evmSwapKey)` on a nonzero client exit and after
+   receipt and solver-state checks pass. A positive read records the key, units, timeout
+   and refund address and stops the run. Early aborts, missed notes, other failures
+   and failed RPC reads can leave `stranded` null. An exception can leave no new summary.
+3. Verify the exact key independently against the Base lock event and the v6
+   `hashValues` result for the full tuple. Use the [deployment record](../proofs/erc20swap-v6-deploy.json).
+   A payment hash or a packed v3 key cannot stand in for the v6 mapping key. The following
+   read uses only the **public** v6 swap key from that check. Never enter a preimage.
+
+```bash
+cd /root/nuri-p2p
+read -r -p 'Verified public v6 evmSwapKey: ' SWAP_KEY
+SWAP_KEY="$SWAP_KEY" node --input-type=module <<'JS'
+import { JsonRpcProvider, keccak256, toQuantity } from 'ethers'
+import { readFileSync } from 'node:fs'
+import { V6, locked } from './src/arkade-safety.mjs'
+const key = process.env.SWAP_KEY
+if (!/^0x[0-9a-f]{64}$/i.test(key)) throw Error('Expected a 32-byte public swap key')
+const proof = JSON.parse(readFileSync('proofs/erc20swap-v6-deploy.json', 'utf8'))
+const rpc = new JsonRpcProvider('https://base-rpc.publicnode.com')
+if ((await rpc.getNetwork()).chainId !== 8453n || keccak256(await rpc.getCode(V6)) !== proof.runtimeCodehash)
+  throw Error('Check the Base network and v6 deployment')
+const block = await rpc.getBlockNumber()
+console.log({ block, live: await locked(rpc, key, toQuantity(block)) })
+JS
+```
+
+4. **Live** means the USDC is still locked at the queried state. **False** can mean
+   claimed, refunded or never locked. Reconcile events, receipts, pending submissions,
+   wallet history and Arkade outpoints using another trusted source. A transport error
+   or ambiguous result means unknown. Keep monitoring and escalate to the owner.
+5. The send client's `--resume` retries the claim with the original signer, note and
+   policy after fresh checks. It can disclose the secret. Receive has no resume.
+   Neither client automates refunds. A timeout enables action by the appropriate party
+   and a late claim can still race a refund. Keep recovery separate from this run.
+   See the [wallet recovery review](reviews/evm-wallet-adapter-review.md) and
+   [v6 settlement review](reviews/audit-boltz-v6-adversarial.md).
