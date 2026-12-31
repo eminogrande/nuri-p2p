@@ -34,7 +34,7 @@ sequenceDiagram
     B->>C: locks USDC in ERC20Swap, same hash
     A->>C: claims the USDC, reveals the secret
     B->>C: reads the secret, claims the BTC
-    Note over A,C: Neither side can take both. Each lock has a refund after a timeout.
+    Note over A,C: Refunds require action after the timeout. A late claim may race a refund.
 ```
 
 ## What works
@@ -60,10 +60,26 @@ Early refunds and wrong-secret claims are refused by the network. Proof: `proofs
 
 ## What does not work
 
-- **Arkade receive direction (USDC → arkade:BTC): not proven.** The pinned solver refused every
-  attempt: it first observed the Base lock about 15 minutes after the quote expired. Nothing was
-  lost; each lock is refundable after its timeout. Details: `docs/arkade-swap.md`.
-- **The Arkade refund path: never exercised.** The refund window is days.
+- **Hold new Arkade funding.** [Audit B](docs/reviews/audit-arkade-scripts.md) found three mature
+  USDC locks at its snapshot. Recovery remains outstanding. The [wallet review](docs/reviews/evm-wallet-adapter-review.md)
+  records a reverse swap with manual intervention. Autonomous receive and refunds remain unverified.
+- **Arkade receive is off by default. The opt-in deviates from requirement 6.** Only
+  `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` accepts indexer-reported spendability and age
+  without independent Bitcoin or L1 confirmation depth. A preconfirmed payout can qualify.
+  The client checks the exact covenant, unspent and unswept state, spend references, amount,
+  outpoint and age again before claiming. Owner acceptance of this deviation is pending.
+- **Arkade funding checks** require a complete quote, a local output floor, the verified
+  Base v6 deployment and an absent lock at both the recent probe and latest for the exact
+  swap key. The clients check raw RPC nonces and reject rounded quote or payout numbers.
+  Disclosure requires fresh positive lock evidence at both heights. The minimum refund separation
+  is enforced exactly at funding and disclosure. An explicit `NURI_ORDER_MARGIN_SECONDS`
+  always takes precedence. With a 7,200 s Base solver margin, **send guarantees at least
+  7,192 s** under the stated clock bounds. Its default subtracts eight whole seconds to
+  cover up to 6.25 s of extra block time from a five-second-old tip plus one second of
+  quote rounding. Receive subtracts only the rounding second, giving **7,199 s**. A higher
+  minimum than the quote can supply blocks funding. A tip older than five seconds stops
+  either client, including before disclosure.
+  [Setup, limits and review commands](docs/arkade-swap.md#client-checks-and-limits).
 - **Public discovery for Arkade: not proven.** Both swaps used a local HTTP RFQ — no Nostr card,
   no relay.
 - **The nuri board as the front door: not proven.** Every swap was driven by scripts, not discovered
@@ -74,7 +90,7 @@ Early refunds and wrong-secret claims are refused by the network. Proof: `proofs
 
 ```sh
 npm install
-npm test               # 104 tests, 0 failing; the live ones read Base for real
+npm test               # includes read-only Base checks
 npm run test:page      # the page in headless Chrome, offline
 npm run test:live      # the page against the real public relays
 npm run prove:board    # dry; add --publish to post to public relays
@@ -82,8 +98,8 @@ npm run prove:board    # dry; add --publish to post to public relays
 
 Open `index.html` in a browser with a wallet: one file, no build, no server, works from `file://`.
 
-`npm test` holds no key and sends no transaction. Anything that moves funds needs an explicit
-`--execute` and keys you supply — `node scripts/prove-btc.mjs` broadcasts nothing without it.
+`npm test` uses test identities and sends no transactions. **The Arkade clients can spend without
+`--execute`.** The send script supports `QUOTE_ONLY=1`. Keep both clients off live funds pending recovery.
 
 **Secrets live in `swaps/` (gitignored).** Never put preimages, private keys or tokens in any
 committed file: a preimage in git is a preimage anyone can claim with. Files in `proofs/` carry
@@ -103,12 +119,12 @@ src/quote.mjs          a taker's signed answer to one intent
 src/fill.mjs           check, simulate and execute a fill
 src/constants.mjs      addresses and values we depend on, verified on chain
 index.html             the whole product for a person, one file
-test/                  104 tests
+test/                  Node and Forge tests
 scripts/prove*.mjs     real swaps end to end, each writes a proof
-scripts/arkade-*.mjs   the Arkade client, receive attempt and wallets
+scripts/arkade-*.mjs   the Arkade clients and wallet helper
 scripts/publish-solver-card.mjs  the version-1 card, kind 38859, local relay only
 solver/                example config for the pinned intent-solver
-contracts/             Boltz ERC20Swap / EtherSwap sources (foundry)
+contracts/             Boltz v3 ERC20Swap / EtherSwap sources (Foundry)
 proofs/                evidence with transaction and event ids
 swaps/                 gitignored recovery notes — secrets live here
 ```
@@ -131,6 +147,6 @@ without asking anyone, use this.
 ## Pointers
 
 - `SCHEMA.md` — the intent format, so others can implement it.
-- `docs/arkade-swap.md` — the Arkade swap step by step, the solver config, the failed reverse direction.
+- `docs/arkade-swap.md` — the Arkade swap step by step, client checks and recovery limits.
 - `proofs/` — every claim above, with transaction ids.
 - Verify any Base transaction yourself: `cast receipt <txid> status --rpc-url https://base.drpc.org`.

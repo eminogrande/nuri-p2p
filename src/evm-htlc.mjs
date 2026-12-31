@@ -7,7 +7,7 @@
 // claimAddress, so only that address finds the swap); refund pays the refund
 // address, which the contract sets to whoever sent the lock.
 
-import { Contract, Interface, keccak256, solidityPacked, isHexString, getAddress } from "ethers";
+import { AbiCoder, Contract, Interface, MaxUint256, keccak256, solidityPacked, isHexString, getAddress } from "ethers";
 
 export const ERC20SWAP_ABI = [
   "function lock(bytes32 preimageHash, uint256 amount, address tokenAddress, address claimAddress, uint256 timelock)",
@@ -59,19 +59,25 @@ export function claimWindowOk(timelock, tip, { secondsPerBlock, minSeconds }) {
   return (timelock - tip) * secondsPerBlock >= minSeconds;
 }
 
-/**
- * The value key ERC20Swap stores in `swaps`. The contract computes
- * keccak256(abi.encodePacked(preimageHash, amount, tokenAddress, claimAddress,
- * refundAddress, timelock)) — packed, in that exact order.
- */
-export function swapKey({ preimageHash, amount, token, claimAddress, refundAddress, timelock }) {
+export function swapValues({ preimageHash, amount, token, claimAddress, refundAddress, timelock }) {
   assertBlockHeight(timelock);
-  if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("amount must be positive");
-  return keccak256(solidityPacked(
-    ["bytes32", "uint256", "address", "address", "address", "uint256"],
-    [asBytes32(preimageHash, "preimageHash"), amount, getAddress(token), getAddress(claimAddress), getAddress(refundAddress), timelock],
-  ));
+  if ((!Number.isSafeInteger(amount) && typeof amount !== "bigint") || amount <= 0 || amount > MaxUint256)
+    throw new Error("amount must be a positive uint256");
+  return [asBytes32(preimageHash, "preimageHash"), amount, getAddress(token), getAddress(claimAddress), getAddress(refundAddress), timelock];
 }
+
+// The mapping key has no version tag. Never guess its encoding.
+export function swapKey(lock, version, expectedKey) {
+  if (version !== 3 && version !== 6) throw new Error("unknown ERC20Swap version");
+  const types = ["bytes32", "uint256", "address", "address", "address", "uint256"];
+  const values = swapValues(lock);
+  const key = keccak256(version === 3 ? solidityPacked(types, values) : AbiCoder.defaultAbiCoder().encode(types, values));
+  if (arguments.length >= 3 && key !== expectedKey) throw new Error("ERC20Swap key mismatch");
+  return key;
+}
+
+// Only for the legacy v3 driver and recovery tool.
+export const swapKeyV3 = (lock) => swapKey(lock, 3);
 
 export const tipHeight = (provider) => provider.getBlockNumber();
 

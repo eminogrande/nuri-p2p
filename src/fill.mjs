@@ -213,13 +213,15 @@ export async function waitForReceipt(hash, { timeoutMs = 120000, intervalMs = 20
 // approve yet. So: take the max across endpoints, and retry once on NONCE_EXPIRED
 // with a fresh max. Two retries would mean the chain moved under us twice, which
 // means something else is spending from this wallet — stop instead of guessing.
-export async function sendWithFreshNonce(wallet, txRequest) {
+export async function sendWithFreshNonce(wallet, txRequest, readNonce) {
   const addr = await wallet.getAddress();
   for (let attempt = 0; attempt < 2; attempt++) {
     const counts = await Promise.all(
       DEFAULT_RPCS.map(async (url) => {
         try {
           const p = new ethers.JsonRpcProvider(url, CHAIN_ID, { staticNetwork: true });
+          // Arkade checks each raw reply before it can enter the maximum.
+          if (readNonce) return await readNonce(p, addr, "latest");
           return Number(await p.getTransactionCount(addr, "latest"));
         } catch { return -1; }
       }),

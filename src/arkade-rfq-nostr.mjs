@@ -5,6 +5,7 @@
 // module never invents a throwaway posting key.
 import { finalizeEvent, getPublicKey, verifyEvent } from "nostr-tools/pure";
 import { getConversationKey, encrypt, decrypt } from "nostr-tools/nip44";
+import { parseArkadeJson } from "./arkade-quote.mjs";
 
 // intent-solver@59e87dc packages/solver-transport/src/relay/nostr.ts:28.
 // Ephemeral range: a request sent while the peer is offline is not replayed later.
@@ -39,7 +40,7 @@ export function readRfqReply(frame, { identity, solverPubkey, rfqId } = {}) {
     if (!event || event.kind !== ARKADE_RFQ_KIND || event.pubkey !== solverPubkey) return null;
     if (event.tags.find((tag) => tag[0] === "p")?.[1] !== identity.pubkey) return null;
     if (!verifyEvent(event)) return null;
-    const payload = JSON.parse(decrypt(event.content, getConversationKey(identity.secretKey, event.pubkey)));
+    const payload = parseArkadeJson(decrypt(event.content, getConversationKey(identity.secretKey, event.pubkey)));
     if (payload?.rfq_id !== rfqId) return null;
     if (payload?.type !== "rfq_quote" && payload?.type !== "rfq_refusal") return null;
     return payload;
