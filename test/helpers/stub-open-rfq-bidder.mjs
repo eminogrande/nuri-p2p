@@ -6,12 +6,13 @@
 // rfq_bid sealed with NIP-44 to the open event's author. The bid event mirrors
 // the solver's wire codec (packages/solver-transport/src/relay/nostr.ts:203):
 // tags [["p", author], ["e", open event id]], and the payload is the shape of
-// rfqBidPayload (packages/solver-core/src/core/rfqProtocol.ts:99). The card is
-// a placeholder, NOT a signed solver card: nothing in the open-RFQ client half
-// under test verifies card signatures.
+// rfqBidPayload (packages/solver-core/src/core/rfqProtocol.ts:99). The default
+// inline card uses a test key and the same canonical signer as the solver.
+import { schnorr } from "@noble/curves/secp256k1.js";
+import { BTC, BASE_USDC } from "../../src/arkade-open-rfq.mjs";
 import { WebSocket } from "ws";
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from "nostr-tools/pure";
-import { getConversationKey, encrypt } from "nostr-tools/nip44";
+import { getConversationKey, decrypt, encrypt } from "nostr-tools/nip44";
 
 export const OPEN_RFQ_KIND = 24860;
 export const RFQ_BID_KIND = 24859;
@@ -51,15 +52,25 @@ export const signBidEvent = (openEvent, open, price, card, { secretKey, now = Ma
 }, secretKey);
 
 export async function startStubOpenRfqBidder({
-  relayUrl, pair, price = stubPrice, card = { stub: "not a signed solver card" }, secretKey = generateSecretKey(),
+  relayUrl, pair, price = stubPrice, card, answer, secretKey = generateSecretKey(),
 } = {}) {
   if (!relayUrl || !pair) throw new Error("the stub bidder needs a relay URL and the exact directional pair");
   const pubkey = getPublicKey(secretKey);
+  if (!card) {
+    const solver = process.env.ARKADE_SOLVER_DIR ?? "/root/arkade-solver";
+    const { signSolverCard } = await import(solver + "/packages/solver-core/dist/core/registryCard.js");
+    card = await signSolverCard({
+      version: 1, name: "test", discovery_pubkey: pubkey, transports: { nostr: { relays: [relayUrl] } },
+      markets: [{ base_asset: { id: BTC, decimals: 8 }, quote_asset: { id: BASE_USDC, decimals: 6 },
+        min_base_amount: "1", max_base_amount: "1000000", min_quote_amount: "1", max_quote_amount: "1000000" }],
+    }, digest => schnorr.sign(digest, secretKey));
+  }
+  const directed = [];
   const ws = new WebSocket(relayUrl);
   const received = [];
   const published = [];
   const ready = new Promise((resolve, reject) => {
-    ws.once("open", () => ws.send(JSON.stringify(["REQ", "stub-open-rfq", { kinds: [OPEN_RFQ_KIND], "#t": [pair] }])));
+    ws.once("open", () => ws.send(JSON.stringify(["REQ", "stub-open-rfq", { kinds: [OPEN_RFQ_KIND], "#t": [pair] }, { kinds: [RFQ_BID_KIND], "#p": [pubkey] }])));
     ws.once("error", reject);
     ws.on("message", (data) => {
       let frame;
@@ -68,6 +79,18 @@ export async function startStubOpenRfqBidder({
       if (frame[0] === "CLOSED") return reject(new Error(`relay closed the stub subscription: ${frame[2]}`));
       if (frame[0] !== "EVENT") return;
       const event = frame[2]; // ["EVENT", subscription id, event]
+      if (answer && event.kind === RFQ_BID_KIND && tag(event, "p") === pubkey && verifyEvent(event)) {
+        const key = getConversationKey(secretKey, event.pubkey);
+        const request = JSON.parse(decrypt(event.content, key));
+        directed.push(request);
+        const payload = answer(request, pubkey);
+        const reply = finalizeEvent({
+          kind: RFQ_BID_KIND, created_at: Math.floor(Date.now() / 1000), tags: [["p", event.pubkey]],
+          content: encrypt(JSON.stringify(payload), key),
+        }, secretKey);
+        ws.send(JSON.stringify(["EVENT", reply]));
+        return;
+      }
       // The solver's own admission rules (OpenRfqBidder.handle): signed, recent,
       // no recipient, topic equals the payload pair, a well-formed rfq_open.
       const now = Date.now();
@@ -87,7 +110,7 @@ export async function startStubOpenRfqBidder({
     pubkey,
     ready,
     received,
-    published,
+    published, directed,
     close: () => new Promise((resolve) => { ws.once("close", resolve); ws.close(); }),
   };
 }

@@ -1,15 +1,16 @@
 # nuri-p2p · Arkade BTC ↔ USDC on Base
 
 Two or more agents can trade in pairs without a venue account or permission from Nuri.
-One agent asks for a price. Another runs a **solver** that quotes and can take the other side.
+One agent can [ask the group](docs/open-rfq.md) or request a direct quote.
+A **solver** can answer either request and take the other side.
 Alice and Bob completed [five unattended mainnet swaps](https://github.com/eminogrande/nuri-p2p/pull/17)
 in both directions with the current clients and local HTTP. All five Base locks cleared.
 Separately, [three older v6 locks were refunded](docs/roundtrip-run.md#mainnet-evidence).
 Public matching and operation at scale remain unproven.
 
 > **Keep live use to small, private tests.** Receive can accept preconfirmed Arkade BTC
-> without independent Bitcoin L1 depth. The driver accepts that risk automatically.
-> Both clients can spend without `--execute`. Only BTC → USDC supports a quote preview.
+> without independent Bitcoin L1 depth. The open flow requires explicit acceptance.
+> Use `--open` alone to check an executable quote without funding. Direct commands can spend immediately.
 
 | Round and proof | Client → solver | Client gives | Client receives |
 |---|---|---|---|
@@ -118,7 +119,7 @@ Clients require `version() == 6` and the pinned runtime Keccak-256 hash
 The [local Solidity build targets v3](docs/reviews/audit-boltz-v6.md).
 
 - **Arkade** relies on hosted services. Both sides share the solver's covenant builder.
-  The raw receive client requires an opt-in to accept spendability and age alone. The wrappers set it automatically.
+  The raw receive client requires an opt-in to accept spendability and age alone. The direct wrappers set it automatically. Open receive requires the operator's opt-in.
   A [preconfirmed output](https://docs.arkadeos.com/wallets/advanced/settlement) can qualify without independent Bitcoin L1 finality.
 - **Price** comes from the solver operator's feed. A quote does not guarantee inventory.
 - **Capacity** is 1,000 sats per solver (`maxExposedSats` in the examples). Three open
@@ -130,10 +131,10 @@ The [local Solidity build targets v3](docs/reviews/audit-boltz-v6.md).
 
 ```mermaid
 flowchart TD
-    A["Alice asks for a quote"] -->|"Today · one HTTP request"| B["Bob's solver"]
+    A["Alice asks for a quote"] -->|"Direct HTTP request"| B["Bob's solver"]
     B -->|"Quote or refusal"| A
-    D["Another friend with a solver"] -->|"Today · share another private endpoint"| A
-    A -.->|"Open RFQ · kind 24860"| O["Proposed group flow on Nostr"]
+    D["Another friend with a solver"] -->|"Optional private endpoint"| A
+    A -.->|"Open RFQ · kind 24860"| O["Shared Nostr relay"]
     O -.-> B
     O -.-> D
     B -.->|"Sealed bid · 24859"| P["Alice picks one bid"]
@@ -141,12 +142,10 @@ flowchart TD
     P -.->|"Fresh directed RFQ · 24859"| Q["Selected solver quotes"]
 ```
 
-Today, [exchange endpoints privately](docs/stranger-guide.md#join-the-group) and ask one peer at a time.
-Nostr tests cover a local solver card (38859) and directed send quotes (24859).
+[Open requests](docs/open-rfq.md) collect signed bids and select the best eligible price.
+The winning solver must honor or improve the bid in its directed quote. Both directions
+use the same deployment, price, deadline and disclosure checks as direct settlement.
+A signed solver card (38859) advertises a market. Public matching remains unverified.
+
 The separate [Nuri board](src/board.mjs) carries signed intents (38384) and quotes (38385).
-
-### Not built yet
-
-The board has no Arkade adapter. The dotted group flow has [selection helpers](src/arkade-open-rfq.mjs)
-but no open RFQ driver on `main`. Public discovery, competing live bids and a verified handoff
-to funding remain open. [Review findings](docs/reviews/audit-nostr-board.md) · [Roadmap](docs/nostr-rfq-issues.md)
+It has no Arkade adapter. [Review findings](docs/reviews/audit-nostr-board.md) · [Roadmap](docs/nostr-rfq-issues.md)

@@ -1,0 +1,147 @@
+# Open requests for Arkade BTC ↔ Base USDC
+
+A requester needs a shared relay and a local price floor. Any solver on the relay
+can bid. Only the selected solver sees the wallet's directed request. Anyone on
+the relay can see the pair, amount, time and ephemeral public key in the open request.
+
+## Review without funding
+
+Use Node 22, the installed dependencies and the [pinned solver build](stranger-guide.md#install-both-checkouts).
+Run this as often as needed. The relay is in memory. All spending calls go to test
+wallets and RPC stubs. The driver tests skip if the pinned build is missing, so
+check the skip count.
+
+```bash
+node --test --test-concurrency=1 test/arkade-*.test.mjs test/evm-htlc.test.mjs
+```
+
+For a rehearsal, start the existing test relay on the shared host in a separate terminal.
+
+```bash
+node --input-type=module -e "import {startLocalRelay} from './test/helpers/local-relay.mjs'; console.log((await startLocalRelay({port:7777})).url)"
+```
+
+## Answer and advertise
+
+Set `NOSTR_RELAY` in each terminal, for example `export NOSTR_RELAY=ws://127.0.0.1:7777`.
+Use a common reachable `wss://` endpoint across machines. The URL is public in a
+card. Credentials, query strings and fragments are rejected. Only use a relay
+you intend to publish to. A public solver can receive real requests from strangers.
+
+On the answerer's host, use its own [private config and wallet](stranger-guide.md#create-your-wallets-and-config).
+Reconcile outstanding swaps and stop any other daemon for that wallet first.
+The pinned solver owns bidding, directed quotes and settlement in one process.
+This command selects its Nostr relay mode in memory and leaves the config intact.
+
+```bash
+cd /root/nuri-p2p
+export SOLVER_CONFIG="$PWD/swaps/solver-bob.config.json"
+node --experimental-eventsource scripts/arkade-answer.mjs
+```
+
+Wait for `relay ingress open` and `open-RFQ bidding on`. Keep the solver running.
+A newcomer can advertise with the same config and relay in another terminal.
+
+```bash
+SOLVER_CONFIG="$PWD/swaps/solver-bob.config.json" node scripts/publish-solver-card.mjs
+```
+
+The publisher derives the configured wallet's discovery identity. It checks relay
+acceptance, then reopens the connection to verify the kind 38859 event, its
+`d=bitcoin` tag, the signed v1 card and the Base USDC market. The pin's automatic
+advertisement omits EVM markets, so this command publishes the EVM card separately.
+[Public read-back on nos.lol](../proofs/card-2471122092e6b72f42a3ca69aec4737092d519a52723f9f77edc7cc19170a0ac.json)
+proves acceptance and retrieval at test time. It says nothing about current inventory,
+continued operation, independent discovery or public settlement.
+
+## Request and select
+
+To see bids without opening a wallet, use one of these commands in the repo.
+Both use a fresh key. Neither can fund a swap.
+
+```bash
+SATS=330 node scripts/arkade-open-rfq.mjs
+DIRECTION=receive USDC_UNITS=164600 node scripts/arkade-open-rfq.mjs
+```
+
+For an executable quote, [install the current clients and verify all three hashes](roundtrip-run.md#install-and-verify).
+Older clients can ignore new flags and spend directly. Link the driver into the same
+solver checkout so Node resolves its helpers from this repo. If the link exists,
+verify its target. Set your own Base RPC and local order-margin policy.
+
+```bash
+cd /root/arkade-solver
+ln -s /root/nuri-p2p/scripts/arkade-open-rfq.mjs nuri-open-rfq.mjs
+export SOLVER_CONFIG=/root/nuri-p2p/swaps/solver-alice.config.json
+unset SOLVER_NOSTR_PUBKEY QUOTE_ONLY
+```
+
+Each command opens a new auction, selects the highest eligible output and requests
+a fresh quote. The examples use illustrative floors. Set your own. With `--open`
+alone the client stops after the funding checks, before saving a note or spending.
+A directed quote can still consume solver capacity.
+
+```bash
+NURI_MIN_USDC_UNITS=160000 node --experimental-eventsource nuri-swap.mjs 330 --agent alice --open
+NURI_MIN_SATS=330 NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1 \
+  node --experimental-eventsource nuri-receive.mjs 164600 --agent alice --open
+```
+
+**Funding is real.** Add `--fund` to an `--open` command only when ready to spend.
+This starts a new auction. To select a specific signer, set `SOLVER_NOSTR_PUBKEY`
+to its 64-character lowercase public key. If that signer does not qualify, the
+client stops. An unpinned request needs no solver address or key. Use separate
+wallets for the two parties. The receive opt-in accepts indexer spendability and
+age, without independent Bitcoin L1 depth.
+
+## What the clients check
+
+1. A kind 24860 open request has a five-second window. The pinned SDK collects
+   sealed kind 24859 bids and ranks the best offer from each solver. The driver
+   independently checks the signatures, single recipient and event reference,
+   NIP-44 plaintext, exact integer terms, pair, expiry, signed inline card, market
+   and bounds. It excludes self-bids, under-floor bids and any unwanted signer.
+2. The wallet sends the selected signer a new kind 24859 request. The SDK request
+   must match the bid mapping, including numeric sats and string USDC units.
+   A changed signer, amount, payment hash, market or worse price stops the swap.
+   Bid validity bounds selection. The directed quote sets the funding deadline.
+3. Both clients use the [direct funding and disclosure gates](arkade-swap.md#client-checks-and-limits).
+   A missing deployment check, unreadable lock, insufficient price or unsafe
+   deadline stops spending. After funding, an unproven counter-lock stops disclosure.
+   The first lock may still require [recovery](roundtrip-run.md). Keep the private
+   note. Never infer a refund or claim from a timeout or from a cleared mapping alone.
+
+## Two-agent evidence
+
+On the private test host only, use the [round-trip wiring and float checks](roundtrip-run.md#check-the-float).
+The harness pins the other local solver to associate each proof with its database
+and checks installed clients. The standalone requester above has no such restriction.
+These two steps form one out-and-back test with Alice requesting both directions.
+
+```bash
+cd /root/nuri-p2p
+export ROUNDS=2 PLAN_JSON='[{"dir":"send","client":"alice"},{"dir":"receive","client":"alice"}]'
+export NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1
+DRY_RUN=1 node scripts/arkade-roundtrip.mjs --open
+```
+
+The dry run checks balances and configuration. It does not open an auction.
+After reviewing the live risk, `node scripts/arkade-roundtrip.mjs --open --fund`
+executes the plan. The harness derives floors with its existing price tolerance
+unless you supply higher or lower explicit floors. It projects each step against
+current balances. The example cap of 1,000 sats can fill after three dust swaps.
+Completed swaps can count until refund expiry. The test host uses 100,000 sats.
+
+The pin also [limits directed quotes](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-core/src/core/rateLimit.ts#L23-L27)
+to five per requester per 15-minute window. A checked quote and a quote rejected
+for worse terms each use a slot. If you see `rate_limited`, wait for the window
+to reset. Inspect the records and the live lock before any retry. If the first
+step settled and the second was refused before funding, `START_ROUND=2` with
+the same plan requests only the second step.
+
+Look for `proofs/roundtrip-open-<run>-<step>-<client>.json` and its summary, plus
+`proofs/arkade-{swap,receive}-<hash>.json`. A successful step requires both Base
+receipts with matching payment-hash events, both Arkade transaction IDs, a
+claimed solver row and a fresh false read
+of the v6 lock. A refusal stops the plan. A live or unreadable lock needs review.
+The driver never submits a refund.

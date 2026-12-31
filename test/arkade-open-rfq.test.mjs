@@ -5,7 +5,7 @@
 // deepFreeze of every input.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectAndClose, quoteMatchesBid } from "../src/arkade-open-rfq.mjs";
+import { selectAndClose, quoteMatchesBid, relayUrl, pairs, cardCovers, BTC, BASE_USDC } from "../src/arkade-open-rfq.mjs";
 import { verifyArkadeRfqQuote } from "../src/arkade-quote.mjs";
 
 const NOW = 1_800_000_000;
@@ -46,11 +46,11 @@ const quote = (c = close()) => ({
   type: "rfq_quote",
   rfq_id: c.rfqId,
   pair: `arkade:BTC->ethereum:${USDC.toLowerCase()}`,
-  from_amount: "500",
+  from_amount: 500,
   to_amount: "242655", // meets the bid exactly
   refund_locktime: NOW + 86400,
   valid_until: NOW + 600,
-  solver_pubkey: "02" + "ee".repeat(32),
+  solver_pubkey: SOLVER,
   profile: {
     payment_hash: c.paymentHash,
     evm_chain_id: 8453,
@@ -73,7 +73,7 @@ test("a captured bid produces a directed rfq_request to its solver, with a fresh
   assert.notEqual(req.rfq_id, bid().open_id); // fresh id, not the open correlation id
   assert.equal(req.pair, `arkade:BTC->ethereum:${USDC.toLowerCase()}`); // SDK evmSendRequest short pair
   assert.equal(req.amount_side, "from");
-  assert.equal(req.amount, bid().from_amount); // the bid's amount is invoked
+  assert.equal(req.amount, Number(bid().from_amount)); // the bid's amount is invoked
   assert.equal(req.profile.payment_hash, close().paymentHash);
   assert.equal(req.profile.evm_claim_address, close().evmClaimAddress);
   assert.equal(req.profile.refund_address, close().refundAddress);
@@ -178,3 +178,55 @@ function deepFreeze(o) {
   }
   return o;
 }
+
+
+test("the bid binds the exact chain, direction, signer and canonical amounts", () => {
+  for (const pair of [pairs.receive, pairs.send.replace("8453", "1"), pairs.send + "00"])
+    assert.equal(selectAndClose({ ...bid(), pair }, close()).ok, false);
+  assert.equal(quoteMatchesBid({ ...quote(), solver_pubkey: "ff".repeat(32) }, bid(), close()).ok, false);
+  for (const from_amount of [500, "0500", "9007199254740993", ["500"]])
+    assert.equal(selectAndClose({ ...bid(), from_amount }, close()).ok, false);
+  assert.equal(quoteMatchesBid({ ...quote(), from_amount: "500" }, bid(), close()).ok, false);
+  assert.equal(selectAndClose({ ...bid(), card: {} }, close()).ok, false);
+  assert.equal(cardCovers(bid(), SOLVER, () => false), false);
+});
+
+test("receive closes with exact token units in the profile and a numeric minimum sats payout", () => {
+  const b = { ...bid(), pair: pairs.receive, from_amount: "160000", to_amount: "330" };
+  const c = { ...close(), direction: "receive", payoutAddress: "ark1test", payoutPubkey: "11".repeat(32),
+    evmRefundAddress: "0x" + "12".repeat(20), evmTimeoutBlock: 80000000 };
+  const { request } = selectAndClose(b, c);
+  assert.equal(request.profile.evm_amount, "160000");
+  assert.equal(request.amount, undefined);
+  const q = { ...quote(), pair: request.pair, from_amount: "160000", to_amount: 330 };
+  assert.deepEqual(quoteMatchesBid(q, b, c), { ok: true });
+  for (const change of [{ from_amount: 160000 }, { to_amount: "330" }, { to_amount: 329 },
+    { solver_pubkey: "fe".repeat(32) }, { pair: pairs.send }, { rfq_id: b.open_id }])
+    assert.equal(quoteMatchesBid({ ...q, ...change }, b, c).ok, false);
+});
+
+test("a configured public relay is accepted without advertising credentials", () => {
+  for (const url of ["wss://relay.example/path", "ws://127.0.0.1:7777"])
+    assert.equal(relayUrl(url), url);
+  for (const url of ["", "http://example.org", "wss://user:pass@example.org", "ws://example.org/?token=test", "wss://example.org/#x"])
+    assert.throws(() => relayUrl(url));
+});
+
+test("a card must verify under the bidder and cover this exact payout leg", () => {
+  const b = bid();
+  const market = {
+    base_asset: { id: BTC, decimals: 8 }, quote_asset: { id: BASE_USDC, decimals: 6 },
+    min_base_amount: "330", max_base_amount: "500",
+    min_quote_amount: "1", max_quote_amount: b.to_amount,
+  };
+  b.card.markets = [market];
+  const verify = () => true;
+  assert.equal(cardCovers(b, SOLVER, verify), true);
+  assert.equal(cardCovers(b, "ff".repeat(32), verify), false);
+  assert.equal(cardCovers(b, SOLVER, () => { throw Error("unavailable"); }), false);
+  assert.equal(cardCovers({ ...b, to_amount: "242656" }, SOLVER, verify), false);
+  assert.equal(cardCovers({ ...b, pair: pairs.receive, to_amount: "329" }, SOLVER, verify), false);
+  assert.equal(cardCovers({ ...b, pair: pairs.receive, to_amount: "330" }, SOLVER, verify), true);
+  market.quote_asset.decimals = 18;
+  assert.equal(cardCovers(b, SOLVER, verify), false);
+});

@@ -61,7 +61,7 @@ const sum = (coins) => coins.reduce((x, y) => x + y.value, 0)
 // Each agent has two views of its Arkade identity: the client script's sqlite
 // and the solver daemon's sqlite. A claim lands in the view of the process
 // that claimed it, so the two views are tracked separately.
-export const project = ({ plan, start, gas, ups, sendSats, dust = DUST_SATS, unitsMarginBps = 200 }) => {
+export const project = ({ plan, start, gas, ups, sendSats, receiveUnits, dust = DUST_SATS, unitsMarginBps = 200 }) => {
   const state = {}
   for (const [name, s] of Object.entries(start)) {
     state[name] = {
@@ -113,7 +113,7 @@ export const project = ({ plan, start, gas, ups, sendSats, dust = DUST_SATS, uni
         row.eth = { from: `${solver} -${gas.lock.toFixed(9)} ETH (approve+lock)`, to: `${client} -${gas.claim.toFixed(9)} ETH (claim)` }
       }
     } else {
-      const units = BigInt(Math.ceil(sendSats * ups))
+      const units = BigInt(receiveUnits ?? Math.ceil(sendSats * ups))
       const covenantSats = Math.floor(Number(units) / ups)
       row.sats = covenantSats
       row.units = Number(units)

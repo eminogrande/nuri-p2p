@@ -28,6 +28,9 @@ import {
 } from '/root/nuri-p2p/src/arkade-safety.mjs'
 import { requestRfqQuote } from '/root/nuri-p2p/src/arkade-rfq-nostr.mjs'
 
+// --open stops after the funding checks. Only --open --fund can spend a selected bid.
+const OPEN = process.argv.includes('--open')
+const FUND = process.argv.includes('--fund')
 const say = (...a) => console.log(...a)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const NOTE_DIR = '/root/nuri-p2p/swaps'
@@ -99,7 +102,7 @@ const finish = async (note, ctx, wallet) => {
   mkdirSync('/root/nuri-p2p/proofs', { recursive: true })
   writeFileSync(`/root/nuri-p2p/proofs/arkade-swap-${note.paymentHash.slice(0, 12)}.json`, JSON.stringify({
     what: 'one real Arkade <-> EVM swap: arkade:BTC -> USDC on Base, both legs driven as one swap',
-    agent: AGENT, rfqId: note.rfqId, paymentHash: note.paymentHash,
+    agent: AGENT, openRfq: note.openRfq, rfqId: note.rfqId, paymentHash: note.paymentHash,
     client: { arkade: note.refundAddress, covenantAddress: note.covenantAddress, pkScript: note.pkScript, fundTxid: note.fundTxid },
     solver: { pubkey: note.solverPubkey, evmRefundAddress: note.evmRefundAddress },
     contract: { address: V6, version: 6 },
@@ -113,6 +116,8 @@ const finish = async (note, ctx, wallet) => {
 }
 
 async function main() {
+  if (FUND && (!OPEN || process.env.QUOTE_ONLY === '1')) fail('--fund requires --open without QUOTE_ONLY')
+  if (OPEN && process.argv.includes('--resume')) fail('resume uses the original note, not a new auction')
   const provider = new ethers.JsonRpcProvider(process.env.BASE_RPC ?? 'https://base-rpc.publicnode.com', 8453,
     { staticNetwork: true, cacheTimeout: -1, batchMaxCount: 1 })
   const keys = JSON.parse(readFileSync(`${NOTE_DIR}/keys.json`, 'utf8'))
@@ -143,8 +148,13 @@ async function main() {
   const rfqId = hex.encode(crypto.getRandomValues(new Uint8Array(32)))
   const senderPubkey = await ctx.identity.xOnlyPublicKey()
   const request = evmSendRequest({ rfqId, tokenAddress: USDC, paymentHash, evmClaimAddress: wallet.address, refundAddress, senderPubkey, amountSats: AMOUNT })
-  let quote
-  if (process.env.NOSTR_RELAY) {
+  let quote, openRfq
+  if (OPEN) {
+    const { requestOpenQuote } = await import('./nuri-open-rfq.mjs')
+    const result = await requestOpenQuote(request, { direction: 'send', role: agent.role, deriveNostrIdentity })
+    quote = result.quote
+    openRfq = result.openRfq
+  } else if (process.env.NOSTR_RELAY) {
     if (!process.env.SOLVER_NOSTR_PUBKEY) fail('NOSTR_RELAY needs SOLVER_NOSTR_PUBKEY (the solver relay-mode log prints it)')
     // The BIP86 wallet key, not generateSecretKey: the solver seals its reply to
     // this pubkey, and openContext's signing identity must be exactly that key.
@@ -172,7 +182,7 @@ async function main() {
   if (sats(quote.from_amount) !== AMOUNT) fail('unexpected input amount')
   units(quote.to_amount)
   say('quote received for', quote.to_amount, 'units for', quote.from_amount, 'sats, timeout block', p.evm_timeout_block)
-  if (process.env.QUOTE_ONLY === '1') {
+  if (!OPEN && process.env.QUOTE_ONLY === '1') {
     say('QUOTE_ONLY=1 preview complete, funding checks have not run')
     await ctx.wallet.dispose?.()
     process.exit(0)
@@ -180,7 +190,7 @@ async function main() {
 
   const refundPkScript = ArkAddress.decode(refundAddress).pkScript
   checkCovenantInputs(quote, p.receiver_pk_script, hex.encode(refundPkScript),
-    process.env.NOSTR_RELAY ? process.env.SOLVER_NOSTR_PUBKEY : undefined)
+    OPEN ? openRfq.solverPubkey : process.env.NOSTR_RELAY ? process.env.SOLVER_NOSTR_PUBKEY : undefined)
   const script = clientFundedLockupScript(
     { providerPubkey: quote.solver_pubkey, serverPubkey: hex.encode(serverKey), emulatorPubkey, receiverPkScript: p.receiver_pk_script },
     { paymentHash, refundLocktime: quote.refund_locktime, delays: ctx.unilateralDelays, clientRefundPubkey: hex.encode(senderPubkey), refundPkScript },
@@ -195,7 +205,7 @@ async function main() {
   const note = {
     what: 'arkade:BTC -> USDC on Base, client side recovery note',
     created: new Date().toISOString(),
-    preimage, paymentHash, rfqId, amountSats: AMOUNT,
+    preimage, paymentHash, rfqId, amountSats: AMOUNT, openRfq,
     refundAddress, covenantAddress, pkScript, solverPubkey: quote.solver_pubkey,
     evmContract: V6, token: USDC, evmClaimAddress: wallet.address, evmRefundAddress: p.evm_refund_address,
     evmAmount: quote.to_amount, evmTimeoutBlock: p.evm_timeout_block,
@@ -207,6 +217,11 @@ async function main() {
   const { key, tip } = await checkSwap(provider, note, 'send', wallet.address, {
     funding: true, minimum: process.env.NURI_MIN_USDC_UNITS,
   })
+  if (OPEN && !FUND) {
+    say('open RFQ funding checks passed, no funds moved')
+    await ctx.wallet.dispose?.()
+    return
+  }
   note.evmSwapKey = key
   const noteFile = notePath(note)
   saveNote(noteFile, note)

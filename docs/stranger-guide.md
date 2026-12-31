@@ -249,50 +249,26 @@ as soon as they reach a terminal state.
 
 ## Join the group
 
-Today another friend can follow Bob's steps on their own host. Agree privately on a reachable
-endpoint per friend, use a different local port for each tunnel and select one via `SOLVER_URL`.
-HTTP requires no card. To demonstrate what a solver advertises, Bob can sign and read back a
-version-1 card on a **local** Nostr relay. This test relay keeps events in memory until Ctrl-C.
+Use the [open RFQ guide](open-rfq.md) to answer an open request, advertise
+a signed v1 card and select a bid without first sharing HTTP endpoints.
+The solver uses one daemon in relay mode. Keep your wallets and policy
+private. Only a public relay's card publication and read-back have been
+tested publicly. All funded tests used local transports.
 
-```bash
-cd /root/nuri-p2p
-node --input-type=module -e "import { startLocalRelay } from './test/helpers/local-relay.mjs'; console.log((await startLocalRelay({port:7777})).url)"
-```
-
-In a second terminal on Bob's host run the publisher with Bob's private config.
-It always reads the `solver` wallet role. Never pair that key with Alice's config.
-
-```bash
-cd /root/nuri-p2p
-SOLVER_CONFIG="$PWD/swaps/solver-bob.config.json" NOSTR_RELAY=ws://127.0.0.1:7777 \
-  node scripts/publish-solver-card.mjs
-```
-
-Expect `discovery_pubkey`, `relay accepted the card` and `proof written:` with a
-`proofs/card-*.json` path. The publisher checks the stored event and card signatures and
-the Arkade BTC / Base USDC market on a fresh connection. Kind 38859 with `d=bitcoin`
-advertises a market. The relay is local, so other machines cannot discover you this way.
-The [directed Nostr test](arkade-swap.md#directed-rfq-over-a-local-nostr-relay-no-funds)
-uses a streaming relay and a known solver key. Use Alice for that test. The send client's
-Nostr path always derives its key from the `client` mnemonic. Receive uses HTTP only.
-The test harness above only answers one-shot reads.
+For direct HTTP, agree privately on a reachable endpoint per friend, use a
+different local port for each tunnel and select one via `SOLVER_URL`.
+HTTP requires no card.
 
 ### Not built yet
 
-- Public card publication through this script, independent discovery and a working group auction.
-  The intended flow broadcasts `rfq_open` (24860), collects sealed bids (24859) and requests
-  one fresh directed quote (24859). [Selection helpers](../src/arkade-open-rfq.mjs) are separate
-  from the clients. [Audit B, B11](reviews/audit-arkade-scripts.md) found a request amount type
-  mismatch with the pin. The open driver tested with a stub bid on another branch is
-  absent from `main`.
 - A bridge from the signed Nuri board intent (38384) and quote (38385) to Arkade settlement.
-- An empty-wallet RFQ preview, a receive preview, receive resume and automated client refunds.
+- A direct HTTP receive preview, receive resume and automated client refunds.
 
 ## Before any live operation
 
 **Use the [runbook](roundtrip-run.md#run-one-live-round-at-a-time) for live tests.**
 The installed clients can spend immediately.
-`nuri-receive.mjs` ignores `QUOTE_ONLY`. Both `arkade-side.mjs client` and the round-trip driver
+`nuri-receive.mjs` ignores `QUOTE_ONLY`. In direct mode both `arkade-side.mjs client` and the round-trip driver
 set the receive opt-in themselves. Only run receive if you accept the depth limitation below.
 
 | Client | Positional input | Required minimum output for funding |
@@ -319,7 +295,7 @@ Read the [timing and disclosure checks](arkade-swap.md#client-checks-and-limits)
 | `invalid quote response` | Check the solver logs for a refusal such as [HTTP 422 at capacity](#when-the-solver-is-at-capacity). HTTP 400 and partial responses also fail. |
 | `solver refused the request` | The decoded reply was a refusal. Ask the solver operator for the reason. |
 | `quote check failed: evm_timeout_block` | Send requires an integer height between 1 and 99,999,999. Check the quote and chain height. |
-| `refusing to publish to a non-local relay` | Use the loopback test relay. Public posting is disabled. |
+| `invalid solver config or relay URL` | Check the config path and a ws or wss URL without credentials, query or fragment. |
 | `configure a minimum net output before funding` or `net output is below the local minimum` | Missing floor or unacceptable price. Stop. |
 | `receive requires NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` | The client cannot establish Bitcoin depth. Keep receive disabled. |
 | `cannot read Base order margin` or `insufficient refund ordering margin` | Missing policy or too little time between deadlines. Do not weaken the minimum to retry. |

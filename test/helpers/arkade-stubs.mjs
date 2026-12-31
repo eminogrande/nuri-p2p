@@ -14,8 +14,12 @@ let approved = false, funded = process.argv.includes("--resume"), claimed = fals
 const receive = process.argv[1].endsWith("arkade-receive.mjs");
 const succeeds = ["complete", "mapping-latest", "phase", "interrupted", "send-lag", "override-config",
   "nonce-zero", "nonce-mixed"].includes(TEST_SCENARIO);
-Date.now = () => (now + elapsed) * 1000;
-globalThis.setTimeout = (cb, ms) => { elapsed += ms / 1000; cb(); };
+// Keep real timers while the signed relay exchange is in flight.
+function simulateClock() {
+  Date.now = () => (now + elapsed) * 1000;
+  globalThis.setTimeout = (cb, ms) => { elapsed += ms / 1000; cb(); };
+}
+if (!process.env.TEST_OPEN) simulateClock();
 const externalError = () => { throw Error("https://dummy.invalid/provider-marker signed-marker"); };
 // The real sendWithFreshNonce and waitForReceipt use new ethers providers.
 // No network calls or real signers are available in this process.
@@ -47,7 +51,13 @@ const savedNote = () => {
 const event = name => { savedNote(); console.log("WALLET", name, "saved"); };
 export const readFileSync = path => path.endsWith("keys.json") ? "{}" : fs.readFileSync(path, "utf8");
 export const mkdirSync = () => {}, writeFileSync = () => {};
-export const deriveNostrIdentity = externalError;
+let identity;
+if (process.env.TEST_OPEN) {
+  const { getPublicKey, generateSecretKey } = await import("nostr-tools/pure");
+  const secretKey = generateSecretKey();
+  identity = { secretKey, pubkey: getPublicKey(secretKey) };
+}
+export const deriveNostrIdentity = () => identity ?? externalError();
 export function claimSwapScript(ctx, covenant, outputs, secret, address) {
   const note = savedNote();
   event("claim-arkade");
@@ -109,7 +119,7 @@ function payoutPage(url) {
   return Response.json(body);
 }
 export const openContext = async () => ({
-  identity: { xOnlyPublicKey: () => getBytes("0x" + key) }, unilateralDelays: {},
+  identity: { xOnlyPublicKey: () => getBytes("0x" + (identity?.pubkey ?? key)) }, unilateralDelays: {},
   wallet: { indexerProvider: { serverUrl: "https://indexer.invalid/" }, arkServerPublicKey: getBytes("0x" + key), getAddress: () => "local", getBalance: () => ({ available: 500 }),
     send({ address, amount }) {
       if (address !== savedNote().covenantAddress || amount !== 500) externalError();
@@ -191,7 +201,7 @@ export const ethers = {
     approve = { populateTransaction: () => ({ to: USDC }) };
   },
   JsonRpcProvider: class {
-    getCode(to) { return to === V6 ? runtime : TEST_SCENARIO === "zero-token" ? "0x0000" : "0x01"; }
+    getCode(to) { return to === V6 ? (TEST_SCENARIO === "runtime" ? "0x00" : runtime) : TEST_SCENARIO === "zero-token" ? "0x0000" : "0x01"; }
     send(method, params) {
       if (method === "eth_getTransactionCount") {
         if (params[0] !== signer || params[1] !== "pending" || TEST_SCENARIO === "nonce-offline") externalError();
@@ -210,6 +220,7 @@ export const ethers = {
         return TEST_SCENARIO === "nonce-padded" ? toBeHex(0, 32) : "0x7";
       }
       if (method === "eth_chainId") {
+        simulateClock();
         console.log("identity read");
         if (TEST_SCENARIO === "offline") externalError();
         return TEST_SCENARIO === "wrong" || (approved && TEST_SCENARIO === "valid") ? "0x1" : "0x2105";
@@ -233,7 +244,8 @@ export const ethers = {
         const fallback = TEST_SCENARIO === "recent-fallback" || (funded && TEST_SCENARIO === "changed");
         return toBeHex(time(fallback ? current : Number(tag)), 32);
       }
-      if (to === USDC || data === swap.encodeFunctionData("version")) return toBeHex(6, 32);
+      if (to === USDC) return toBeHex(TEST_SCENARIO === "decimals" ? 18 : 6, 32);
+      if (data === swap.encodeFunctionData("version")) return toBeHex(TEST_SCENARIO === "version" ? 5 : 6, 32);
       if (swap.parseTransaction({ data }).name === "hashValues") return keccak256("0x" + data.slice(10));
       if (funded && ["valid", "resume", "payout"].includes(TEST_SCENARIO) && tag !== "latest") {
         console.log("history unavailable");
