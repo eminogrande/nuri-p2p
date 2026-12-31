@@ -88,7 +88,7 @@ async function main() {
   query.searchParams.set('page.size', '2')
   const readPayout = async () => {
     const response = await fetch(query, { cache: 'no-store', redirect: 'error' })
-    if (!response.ok) fail('Arkade payout query unavailable')
+    if (response.status !== 200 || response.headers.has('content-range')) fail('Arkade payout query unavailable')
     return response.json()
   }
   const address = script.address(ctx.hrp, serverKey).encode()

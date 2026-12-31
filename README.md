@@ -70,11 +70,13 @@ Early refunds and wrong-secret claims are refused by the network. Proof: `proofs
   outpoint and age again before claiming. Owner acceptance of this deviation is pending.
 - **Arkade funding checks** require a local output floor, the verified Base v6 deployment,
   the exact swap key, lock history and usable refund windows. The minimum refund separation
-  is enforced exactly at funding and disclosure. Set `NURI_ORDER_MARGIN_SECONDS` explicitly
-  or use the Base solver's configured margin. Send keeps that full value. Receive subtracts
-  one second for whole-second quote timing when deriving its default (7,199 s from 7,200 s).
-  A higher minimum than the solver can supply blocks approval. A lagging send tip can stop
-  disclosure even after funding.
+  is enforced exactly at funding and disclosure. An explicit `NURI_ORDER_MARGIN_SECONDS`
+  always takes precedence. With a 7,200 s Base solver margin, **send guarantees at least
+  7,192 s** under the stated clock bounds. Its default subtracts eight whole seconds to
+  cover up to 6.25 s of extra block time from a five-second-old tip plus one second of
+  quote rounding. Receive subtracts only the rounding second, giving **7,199 s**. A higher
+  minimum than the quote can supply blocks funding. A tip older than five seconds stops
+  either client, including before disclosure.
   [Setup, limits and review commands](docs/arkade-swap.md#client-checks-and-limits).
 - **Public discovery for Arkade: not proven.** Both swaps used a local HTTP RFQ — no Nostr card,
   no relay.

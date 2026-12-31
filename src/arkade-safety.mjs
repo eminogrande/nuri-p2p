@@ -22,6 +22,9 @@ export const POLL_SECONDS = 5;
 const token = new Interface(["function decimals() view returns (uint8)"]);
 const BASE_TIME = "0x4200000000000000000000000000000000000030";
 const clock = new Interface(["function timestampMs() view returns (uint256)"]);
+const FAST_BLOCK_MS = 200;
+const SLOW_BLOCK_MS = 250;
+const MAX_TIP_AGE_MS = 5_000;
 
 // Only fixed local diagnostics may reach the console. Ethers and SDK errors can
 // include the endpoint, request body, preimage or signed transaction.
@@ -123,7 +126,8 @@ export function observationPolicy(note) {
   if (!Number.isSafeInteger(minConfirmations) || minConfirmations < 1 ||
       !Number.isSafeInteger(minAgeSeconds) || minAgeSeconds < 0) refuse("missing or invalid observation policy");
   // The solver measures age at a moving depth probe. 3/30 cannot pass at 200 ms.
-  if (Math.floor((minConfirmations - 1) / 5) < minAgeSeconds) refuse("quoted depth cannot establish the required age");
+  if (Math.floor((minConfirmations - 1) * FAST_BLOCK_MS / 1000) < minAgeSeconds)
+    refuse("quoted depth cannot establish the required age");
   const depth = Math.max(151, minConfirmations);
   const age = Math.max(30, minAgeSeconds);
   return { depth, age };
@@ -141,7 +145,7 @@ export async function baseBlock(provider, tag = "latest") {
   const number = assertBlockHeight(Number(raw.number));
   const timestamp = Number(raw.timestamp), timestampMs = Number(raw.timestampMs);
   if ((tag !== "latest" && tag !== raw.number) || !Number.isSafeInteger(timestampMs) || timestampMs <= 0 ||
-      timestampMs % 200 !== 0 || Math.floor(timestampMs / 1000) !== timestamp ||
+      timestampMs % FAST_BLOCK_MS !== 0 || Math.floor(timestampMs / 1000) !== timestamp ||
       BigInt(await view(provider, "timestampMs", [], raw.number)) !== BigInt(timestampMs))
     refuse("unverified Base block time");
   return { number, timestamp, timestampMs, baseFeePerGas: raw.baseFeePerGas };
@@ -157,19 +161,24 @@ function baseFees(tip) {
 // second for that granularity and quote-to-check drift, never for a shortfall
 // against the operator's chosen minimum. Retain only the scalar per run.
 const QUOTE_DRIFT_SECONDS = 1;
+// At 200 ms per block a 5 s old tip can add 25 remaining blocks. The send
+// bound prices those at 250 ms each. Round the default allowance up to seconds.
+const SEND_ALLOWANCE_SECONDS = QUOTE_DRIFT_SECONDS + Math.ceil(MAX_TIP_AGE_MS / FAST_BLOCK_MS * SLOW_BLOCK_MS / 1000);
+const SOLVER_MIN_MARGIN_SECONDS = 2 * 60 * 60; // Pinned solver-rails-evm config.ts, EVM_ORDER_MARGIN_SECONDS
 let solverMargin;
 function defaultMargin(direction) {
   if (solverMargin === undefined) {
+    if (process.env.SOLVER_CONFIG_JSON) refuse("inline solver config unsupported, set an explicit order margin");
     let base;
     try {
-      const path = process.env.SOLVER_CONFIG ?? "/root/arkade-solver/base.config.json";
+      const path = process.env.SOLVER_CONFIG?.trim() ?? "/root/arkade-solver/base.config.json";
       base = JSON.parse(readFileSync(path, "utf8")).rails.evm.base;
     } catch { refuse("cannot read Base order margin, set SOLVER_CONFIG or NURI_ORDER_MARGIN_SECONDS"); }
     if (base?.chainId !== CHAIN_ID || !Number.isSafeInteger(base.orderMarginSeconds) ||
-        base.orderMarginSeconds <= QUOTE_DRIFT_SECONDS) refuse("invalid Base solver margin");
+        base.orderMarginSeconds < SOLVER_MIN_MARGIN_SECONDS) refuse("invalid Base solver margin");
     solverMargin = base.orderMarginSeconds;
   }
-  return String(direction === "receive" ? solverMargin - QUOTE_DRIFT_SECONDS : solverMargin);
+  return String(solverMargin - (direction === "send" ? SEND_ALLOWANCE_SECONDS : QUOTE_DRIFT_SECONDS));
 }
 
 export function checkWindows(note, direction, tip, nowMs, funding, margin = process.env.NURI_ORDER_MARGIN_SECONDS ?? defaultMargin(direction)) {
@@ -177,21 +186,21 @@ export function checkWindows(note, direction, tip, nowMs, funding, margin = proc
   const gap = Number(units(margin));
   if (!Number.isSafeInteger(gap * 1000)) refuse("invalid order margin");
   const blocks = assertBlockHeight(note.evmTimeoutBlock) - assertBlockHeight(tip.number);
-  if (!Number.isSafeInteger(nowMs) || !Number.isSafeInteger(tip.timestampMs) || tip.timestampMs % 200 !== 0 ||
-      Math.floor(tip.timestampMs / 1000) !== tip.timestamp || tip.timestampMs > nowMs || nowMs - tip.timestampMs > 5000)
+  if (!Number.isSafeInteger(nowMs) || !Number.isSafeInteger(tip.timestampMs) || tip.timestampMs % FAST_BLOCK_MS !== 0 ||
+      Math.floor(tip.timestampMs / 1000) !== tip.timestamp || tip.timestampMs > nowMs || nowMs - tip.timestampMs > MAX_TIP_AGE_MS)
     refuse("stale or invalid Base tip");
   const ark = note.refundLocktime;
   if (!Number.isSafeInteger(ark) || ark * 1000 <= nowMs || ark > 0xffffffff || blocks <= 0)
     refuse("expired or invalid refund deadline");
-  const earlyMs = tip.timestampMs + blocks * 200;
-  const lateMs = nowMs + blocks * 250;
+  const earlyMs = tip.timestampMs + blocks * FAST_BLOCK_MS;
+  const lateMs = nowMs + blocks * SLOW_BLOCK_MS;
   const send = direction === "send";
   const separationMs = send ? ark * 1000 - lateMs : earlyMs - ark * 1000;
   if (separationMs < gap * 1000) refuse("insufficient refund ordering margin");
   // Receive waits for the solver to observe Base, then observes the Arkade
   // payout. Send can start observing Base as soon as the solver locks.
   // Keep the whole-second ceiling per observation before adding drift.
-  const periodMs = Math.max(Math.ceil((depth - 1) / 4), age) * 1000 + 60_000;
+  const periodMs = Math.max(Math.ceil((depth - 1) * SLOW_BLOCK_MS / 1000), age) * 1000 + 60_000;
   const reserveMs = (send ? 1 : 2) * periodMs + QUOTE_DRIFT_SECONDS * 1000;
   if (funding && reserveMs > (POLLS[direction] - 1) * POLL_SECONDS * 1000)
     refuse("observation exceeds the polling window");
@@ -236,7 +245,7 @@ async function historicalLock(provider, key, tip, note) {
       baseBlock(provider, tag), view(provider, "version", [], tag), locked(provider, key, tag),
     ]);
     const interval = tip.timestampMs - block.timestampMs;
-    if (before && !after && BigInt(version) === 6n && interval === (depth - 1) * 200 && interval >= age * 1000)
+    if (before && !after && BigInt(version) === 6n && interval === (depth - 1) * FAST_BLOCK_MS && interval >= age * 1000)
       return present;
   } catch { /* Do not propagate an RPC URL or response body. */ }
   refuse("cannot verify historical Base state");
@@ -255,13 +264,13 @@ const txidValid = id => typeof id === "string" && /^[0-9a-f]{64}$/.test(id) && !
 const unixSeconds = value => typeof value === "string" && /^[1-9][0-9]{0,9}$/.test(value);
 
 // Inspect the wire JSON before SDK pagination and Number(amount) can lose
-// evidence. We request two rows and accept at most one, so even a valid
-// continuation would mean an ambiguous payout.
+// evidence. We request two rows and accept at most one. On its last page
+// arkd's pageRespFor sets next = total (0 for empty, 1 for a single page).
 export function payoutFromPage(reply, note) {
   const { page, vtxos } = reply ?? {};
-  if (!Array.isArray(vtxos) || page?.next !== 0 ||
-      !(page.current === 1 && page.total === 1 ||
-        vtxos.length === 0 && page.total === 0 && (page.current === 0 || page.current === 1)))
+  if (!Array.isArray(vtxos) || !page || page.next !== page.total ||
+      !(vtxos.length ? page.current === 1 && page.total === 1 :
+        page.total === 0 && (page.current === 0 || page.current === 1)))
     refuse("incomplete Arkade payout page");
   if (!vtxos.length) return null;
   const [coin] = vtxos;

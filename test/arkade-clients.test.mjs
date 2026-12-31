@@ -8,21 +8,24 @@ import { join } from "node:path";
 // Exercise the real config reader without using any installed solver files.
 const configs = mkdtempSync(join(tmpdir(), "arkade-config-"));
 test.after(() => rmSync(configs, { recursive: true, force: true }));
-for (const orderMarginSeconds of [7200, 7201, null]) {
+for (const orderMarginSeconds of [7199, 7200, 7201, null]) {
   writeFileSync(join(configs, String(orderMarginSeconds)),
     JSON.stringify({ rails: { evm: { base: { chainId: 8453, orderMarginSeconds } } } }));
 }
 
 function run(client, scenario, dir, ...args) {
   const env = { TEST_NOTES: dir, TEST_SCENARIO: scenario, BASE_RPC: "https://dummy.invalid/provider-marker" };
-  env.SOLVER_CONFIG = join(configs, scenario === "higher-phase" ? "7201" : scenario === "invalid-config" ? "null" : "7200");
-  if (scenario === "strict-phase") env.NURI_ORDER_MARGIN_SECONDS = "7200";
+  const config = { "higher-phase": "7201", "higher-send": "7201", "invalid-config": "null",
+    "low-config": "7199", "missing-config": "missing", "override-config": "missing" };
+  env.SOLVER_CONFIG = join(configs, config[scenario] ?? "7200");
+  if (scenario === "ambiguous-config") env.SOLVER_CONFIG_JSON = "{}";
+  if (["strict-phase", "strict-lag", "override-config"].includes(scenario)) env.NURI_ORDER_MARGIN_SECONDS = "7200";
   if (scenario !== "missing") Object.assign(env, { NURI_MIN_SATS: "350", NURI_MIN_USDC_UNITS: "160000" });
   if (client === "receive" && scenario !== "no-policy") env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE = scenario === "wrong-policy" ? "true" : "1";
   const result = spawnSync(process.execPath, ["--no-warnings", "--experimental-loader", "./test/helpers/arkade-loader.mjs",
     "scripts/arkade-" + client + ".mjs", ...args], { env, encoding: "utf8", timeout: 10000 });
   const log = result.stdout + result.stderr;
-  const success = ["complete", "mapping-latest", "phase", "interrupted"].includes(scenario);
+  const success = ["complete", "mapping-latest", "phase", "interrupted", "send-lag", "override-config"].includes(scenario);
   assert.equal(result.status, success ? 0 : scenario === "mapping-zero" ? 4 : 1, log.slice(-1300));
   assert.doesNotMatch(log, /provider-marker|signed-marker/);
   return log;
@@ -120,7 +123,7 @@ test("raw spend references, incomplete pages and fractional amounts stop both in
 
 test("claim read outages stop funding and receive rechecks its indexer after approval", t => {
   for (const [client, scenario] of [["client", "nonce-offline"], ["client", "invalid-nonce"],
-    ["receive", "indexer-offline"], ["receive", "incomplete-preflight"]]) {
+    ["receive", "indexer-offline"], ["receive", "incomplete-preflight"], ["receive", "truncated-preflight"]]) {
     const dir = notes(t);
     const log = run(client, scenario, dir);
     assert.match(log, /external error|invalid claim nonce|incomplete Arkade payout page/);
@@ -129,6 +132,36 @@ test("claim read outages stop funding and receive rechecks its indexer after app
   }
   const after = run("receive", "indexer-after-approval", notes(t));
   assert.deepEqual(after.match(/WALLET .*/g), ["WALLET approve saved"]);
+  const lost = run("client", "nonce-after-funding", notes(t));
+  assert.deepEqual(lost.match(/WALLET .*/g), ["WALLET fund saved"]);
+  assert.match(lost, /pending nonce preflight[\s\S]*WALLET fund saved[\s\S]*fresh nonce unavailable/);
+});
+
+test("partial indexer responses refuse before approval and on the last read", t => {
+  for (const scenario of ["partial-preflight", "partial-final", "range-final", "truncated-final", "empty-final", "missing-row-final"]) {
+    const dir = notes(t);
+    const log = run("receive", scenario, dir);
+    if (scenario === "partial-preflight") {
+      assert.deepEqual(readdirSync(dir), []);
+      assert.doesNotMatch(log, /WALLET/);
+    } else {
+      assert.match(log, /final payout read/);
+      assert.doesNotMatch(log, /WALLET claim/);
+    }
+    assert.match(log, /payout query unavailable|payout changed|incomplete Arkade payout page|external error/);
+  }
+});
+
+test("send lag uses the solver margin while explicit minima and invalid sources fail closed", t => {
+  assert.match(run("client", "send-lag", notes(t)), /WALLET claim-usdc saved/);
+  assert.match(run("client", "override-config", notes(t)), /WALLET claim-usdc saved/);
+  for (const scenario of ["strict-lag", "higher-send", "ambiguous-config", "missing-config", "low-config"]) {
+    const dir = notes(t);
+    const log = run("client", scenario, dir);
+    assert.match(log, /margin/);
+    assert.doesNotMatch(log, /WALLET/);
+    assert.deepEqual(readdirSync(dir), []);
+  }
 });
 
 test("7199.2 s clears a derived 7199 s minimum but never an explicit or derived 7200 s minimum", t => {

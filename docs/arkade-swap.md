@@ -85,22 +85,29 @@ guarantee future history availability.
 - **Refund separation is a strict minimum at both gates.** Set `NURI_ORDER_MARGIN_SECONDS`
   to a positive integer, or point `SOLVER_CONFIG` at a local configuration containing
   `rails.evm.base.chainId` (8453) and `rails.evm.base.orderMarginSeconds`. The default path
-  is `/root/arkade-solver/base.config.json`. An explicit margin needs no solver file.
-  If neither source is usable, the client refuses. Never distribute a private solver config.
-  The client reads the margin once per run. Use the same policy for resume.
-- The pinned solver can leave zero whole seconds of slack. Its quote uses whole-second
-  times while the client evaluates later using the full Base block phase. Receive derives
-  its default by subtracting `QUOTE_DRIFT_SECONDS` (1 s) from the solver setting, giving
-  **7,199 s** with a 7,200 s solver. An explicit minimum is never reduced. A 7,199.2 s
-  gap passes the derived minimum and fails an explicit 7,200 s minimum before approval.
-  Setting a minimum above what the solver can deliver prevents receive funding.
-- Compare integer milliseconds with equality allowed. On receive, the Arkade refund plus
-  the minimum must fit before or at the earliest Base refund (header `timestampMs` plus
-  200 ms per remaining block). Send keeps the full solver default. The latest Base refund
-  (current time plus 250 ms per remaining block) plus the minimum must fit before or at
-  the Arkade refund. A lagging tip can conservatively stop send before disclosure even
-  after funding. A fresh tip on resume may restore the margin. Future tips and tips older
-  than five seconds fail.
+  is `/root/arkade-solver/base.config.json`. An explicit minimum is never reduced and needs
+  no solver file. When deriving a default the client refuses unreadable or malformed
+  files, the wrong chain, a margin below the [pinned solver's two-hour minimum](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-rails-evm/src/evm/config.ts#L265-L271)
+  or a nonempty `SOLVER_CONFIG_JSON`. This avoids silently selecting a different file for
+  an inline solver. The client reads the local value once per run. It cannot verify the
+  remote daemon's configuration. Use the same policy for resume. Never share a private config.
+- The [solver can quote exactly its own margin](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-core/src/core/evmSend.ts#L160-L166).
+  Both gates compare integer milliseconds with equality allowed. Future tips and tips
+  older than five seconds fail. A minimum above what the solver can deliver stops funding.
+- **Send guarantees at least 7,192 s with a 7,200 s solver** under these clock bounds.
+  The latest plausible Base refund (wall time plus 250 ms per remaining block) plus the
+  minimum must fit before or at the Arkade refund. At 200 ms per block, a five-second-old
+  tip can count 25 extra blocks, adding 6.25 s at the slow bound. Include one second for
+  whole-second quote timing and round up to eight seconds (`SEND_ALLOWANCE_SECONDS`).
+  Subtract this only when deriving the default. For example, a fresh gap of 7,200 s
+  becomes 7,198.5 s with 1.2 s of tip lag. It passes the default and fails an explicit
+  7,200 s minimum. Tip age, the minimum and the remaining claim window are checked again
+  before disclosure, including on resume. A later outage or lag can still stop the client.
+- **Receive guarantees at least 7,199 s with a 7,200 s solver** under these clock bounds.
+  The Arkade refund plus the minimum must fit before or at the earliest Base refund
+  (header `timestampMs` plus 200 ms per remaining block). This bound uses header time,
+  so the default subtracts only `QUOTE_DRIFT_SECONDS` (1 s). A 7,199.2 s gap passes
+  the derived minimum and fails an explicit 7,200 s minimum before approval.
 - Before spending, the send client checks pending nonce availability and discards the
   result. Receive requires a successful, empty covenant query before approval and lock.
   Both clients fetch fresh evidence at claim time. Later outages can still block a claim.
@@ -124,8 +131,12 @@ guarantee future history availability.
   repeats all checks even after quote expiry.
   Notes missing the token or verified key cannot be resumed by this version.
 - Receive checks raw JSON from the wallet's indexer before SDK amount conversion or
-  pagination. It requests two rows and accepts at most one, so a continuation, missing
-  page metadata or ambiguous result fails. Every observation, including the last before
+  pagination. It requires HTTP 200 without a content range, valid JSON and complete page
+  metadata. It requests two rows and accepts at most one. On the [last page arkd sets
+  `next` to `total`](https://github.com/arkade-os/arkd/blob/v0.9.29/internal/core/application/indexer.go#L1388-L1394).
+  Both must be 0 for no rows or 1 for one row on page 1. Any continuation, missing row
+  or reported second page fails immediately. A false but well-formed empty response cannot
+  be distinguished from an empty covenant. Every observation, including the last before
   submission, must establish the same single asset-free output for the derived script
   and exact positive integer amount. The client checks the outpoint, creation and expiry
   times and rejects spent, swept or unrolled outputs and conflicting `spentBy`, `settledBy`

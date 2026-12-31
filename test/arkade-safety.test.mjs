@@ -235,6 +235,38 @@ test("recorded Base lock headers pass at exactly the solver margin, never a full
   }
 });
 
+test("send defaults cover lag and rounding at funding and disclosure without discounting an explicit floor", t => {
+  const original = process.env;
+  process.env = { SOLVER_CONFIG: "solver/base.example.json" };
+  t.after(() => { process.env = original; });
+  for (const [number, ms, evmTimeoutBlock, refundLocktime, gap] of [
+    [77234677, 1798637311000, 79655386, 1799249689, 7200750],
+    [77311437, 1798652663000, 79732165, 1799265045, 7200000], // second send, before lock
+  ]) {
+    const terms = { ...note, evmTimeoutBlock, refundLocktime, validUntil: ms / 1000 + 900 };
+    for (const elapsed of [0, 30_000]) {
+      for (const lag of [0, 400, 1200, 3000, 5000]) {
+        const time = ms + elapsed;
+        const timestampMs = time - lag;
+        const header = { number: number + (elapsed - lag) / 200, timestampMs, timestamp: Math.floor(timestampMs / 1000) };
+        const separation = refundLocktime * 1000 - time - (evmTimeoutBlock - header.number) * 250;
+        assert.equal(separation, gap + elapsed / 4 - lag * 1.25);
+        checkWindows(terms, "send", header, time, !elapsed);
+        checkWindows({ ...terms, refundLocktime: refundLocktime - 1 }, "send", header, time, !elapsed);
+        if (separation < 7200000)
+          assert.throws(() => checkWindows(terms, "send", header, time, !elapsed, "7200"), /margin/);
+        if (lag === 5000)
+          assert.throws(() => checkWindows(terms, "send", header, time + 1, !elapsed), /tip/);
+      }
+    }
+  }
+  const edge = { ...note, refundLocktime: now + 32192 };
+  for (const funding of [true, false]) {
+    checkWindows(edge, "send", tip, nowMs, funding);
+    assert.throws(() => checkWindows(edge, "send", tip, nowMs + 1, funding), /margin/);
+  }
+});
+
 test("adjacent real Base phases give the same 7199.2 s margin before and after the receive lock", () => {
   const terms = { ...receive, evmTimeoutBlock: 77449228, refundLocktime: 1798673022, validUntil: 1798661122 };
   for (const [number, timestampMs] of [[77349232, 1798660222000], [77349233, 1798660222200],
@@ -322,21 +354,23 @@ const payout = {
   expiresAt: String(now + 999), script: receive.pkScript, isSpent: false, isSwept: false,
   isUnrolled: false, spentBy: "", isPreconfirmed: true, commitmentTxids: [],
 };
-const page = { current: 1, total: 1, next: 0 };
-const response = (...vtxos) => ({ page, vtxos });
+const page = { current: 1, total: 1, next: 1 };
+const empty = { current: 1, total: 0, next: 0 };
+const response = (...vtxos) => ({ page: vtxos.length ? page : empty, vtxos });
 
 test("raw indexer pages must prove a complete empty result or one canonical unspent output", () => {
   const checked = reply => payoutFromPage(reply, receive);
   assert.equal(checked(response()), null);
-  assert.equal(checked({ page: { current: 1, total: 0, next: 0 }, vtxos: [] }), null);
+  assert.equal(checked({ page: { ...empty, current: 0 }, vtxos: [] }), null);
   assert.deepEqual(checked(response(payout)), { ...payout.outpoint, value: 350,
     createdAt: new Date(nowMs), expiresAt: now + 999 });
-  for (const meta of [undefined, {}, { ...page, next: 1 }, { ...page, current: 2 },
-    { ...page, total: 2 }, { ...page, total: 2, next: 2 }, { ...page, total: "1" }]) {
+  for (const meta of [undefined, {}, { ...page, next: 0 }, { ...page, next: 2 }, { ...page, current: 2 },
+    { ...page, total: 2 }, { ...page, total: 2, next: 0 }, { ...page, total: 2, next: 2 }, { ...page, total: "1" }]) {
     for (const vtxos of [[], [payout]]) assert.throws(() => checked({ page: meta, vtxos }), /page/);
   }
   assert.throws(() => checked({ page }), /page/);
-  assert.throws(() => checked({ page: { ...page, total: 0 }, vtxos: [payout] }), /page/);
+  assert.throws(() => checked({ page, vtxos: [] }), /page/);
+  assert.throws(() => checked({ page: empty, vtxos: [payout] }), /page/);
   assert.throws(() => checked(response(payout, payout)), /unusable/);
   const ref = "aa".repeat(32);
   for (const change of [

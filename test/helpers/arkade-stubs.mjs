@@ -12,7 +12,7 @@ const phase = TEST_SCENARIO.endsWith("phase");
 const now = phase ? 1798660221 : Math.floor(Date.now() / 1000), height = phase ? 77349228 : 78000000;
 let approved = false, funded = process.argv.includes("--resume"), claimed = false, elapsed = 0, reads = 0;
 const receive = process.argv[1].endsWith("arkade-receive.mjs");
-const succeeds = ["complete", "mapping-latest", "phase", "interrupted"].includes(TEST_SCENARIO);
+const succeeds = ["complete", "mapping-latest", "phase", "interrupted", "send-lag", "override-config"].includes(TEST_SCENARIO);
 Date.now = () => (now + elapsed) * 1000;
 globalThis.setTimeout = (cb, ms) => { elapsed += ms / 1000; cb(); };
 const externalError = () => { throw Error("https://dummy.invalid/provider-marker signed-marker"); };
@@ -62,11 +62,13 @@ function payoutPage(url) {
   if (url.pathname !== "/v1/indexer/vtxos" || q.get("scripts") !== script ||
       q.get("spendableOnly") !== "true" || q.get("page.index") !== "1" || q.get("page.size") !== "2") externalError();
   if (TEST_SCENARIO === "indexer-offline" || (approved && TEST_SCENARIO === "indexer-after-approval")) externalError();
-  const page = { current: 1, total: 1, next: 0 };
   if (!funded || elapsed < 30) {
+    const page = { current: 1, total: 0, next: 0 };
     if (TEST_SCENARIO === "incomplete-preflight") page.total = 2;
-    return { page, vtxos: [] };
+    if (TEST_SCENARIO === "truncated-preflight") page.total = 1;
+    return Response.json({ page, vtxos: [] }, { status: TEST_SCENARIO === "partial-preflight" ? 206 : 200 });
   }
+  const page = { current: 1, total: 1, next: 1 };
   const coin = { outpoint: { txid: key, vout: 7 }, amount: "350", script, isSpent: false, isSwept: false,
     isUnrolled: false, spentBy: "", isPreconfirmed: true, commitmentTxids: [],
     createdAt: String(now), expiresAt: String(now + 999) };
@@ -82,7 +84,15 @@ function payoutPage(url) {
     Object.assign(coin, bad[scenario]);
   }
   lastRead = elapsed;
-  return { page, vtxos: [coin] };
+  const body = { page, vtxos: [coin] };
+  if (final) {
+    if (TEST_SCENARIO === "partial-final") return Response.json(body, { status: 206 });
+    if (TEST_SCENARIO === "range-final") return Response.json(body, { headers: { "Content-Range": "bytes 0-90/110" } });
+    if (TEST_SCENARIO === "truncated-final") return new Response(JSON.stringify(body).slice(0, -1));
+    if (TEST_SCENARIO === "empty-final") return Response.json({ page: { current: 1, total: 0, next: 0 }, vtxos: [] });
+    if (TEST_SCENARIO === "missing-row-final") body.vtxos = [];
+  }
+  return Response.json(body);
 }
 export const openContext = async () => ({
   identity: { xOnlyPublicKey: () => getBytes("0x" + key) }, unilateralDelays: {},
@@ -104,7 +114,7 @@ export const evmSendRequest = x => x, evmReceiveRequest = x => ({ ...x, evmAmoun
 export const readEvmReceiveQuote = x => x;
 globalThis.fetch = async (target, { body }) => {
   if (target instanceof URL && target.hostname === "indexer.invalid")
-    return Response.json(payoutPage(target));
+    return payoutPage(target);
   const r = JSON.parse(body);
   if (phase) elapsed = 2;
   return { json: () => ({
@@ -112,7 +122,8 @@ globalThis.fetch = async (target, { body }) => {
     rfq_id: r.rfqId, from_amount: r.amountSats ?? "160000", to_amount: r.amountSats ? "160000" : 350,
     solver_pubkey: key, valid_until: now + (TEST_SCENARIO === "short-quote" ? 197 :
       ["delay", "delay-approval", "retry"].includes(TEST_SCENARIO) ? 250 : 900),
-    refund_locktime: phase ? 1798673022 : now + (r.amountSats ? 33000 : 12000),
+    refund_locktime: phase ? 1798673022 : now + (TEST_SCENARIO.endsWith("-lag") ? 32200 :
+      TEST_SCENARIO === "higher-send" ? 32192 : r.amountSats ? 33000 : 12000),
     profile: { evm_contract_address: V6, evm_chain_id: 8453, payment_hash: r.paymentHash,
       ...(r.amountSats ? { evm_refund_address: signer, evm_timeout_block: height + (TEST_SCENARIO === "delay" ? 9500 : 100000) } : { evm_claim_address: signer }),
       receiver_pk_script: script, solver_refund_pk_script: script, lockup_address: "covenant",
@@ -129,6 +140,10 @@ export const ethers = {
       if (!funded) {
         console.log("pending nonce preflight");
         return TEST_SCENARIO === "invalid-nonce" ? -1 : 3;
+      }
+      if (TEST_SCENARIO === "nonce-after-funding") {
+        console.log("fresh nonce unavailable");
+        externalError();
       }
       if (TEST_SCENARIO === "delay") elapsed += 120;
       console.log("claim nonce at", elapsed);
@@ -169,7 +184,8 @@ export const ethers = {
         if (TEST_SCENARIO === "offline") externalError();
         return TEST_SCENARIO === "wrong" || (approved && TEST_SCENARIO === "valid") ? "0x1" : "0x2105";
       }
-      const current = phase && elapsed ? 77349232 + (funded ? 1 : 0) + (elapsed - 2) * 5 : height + elapsed * 5;
+      const lagBlocks = TEST_SCENARIO.endsWith("-lag") && !funded ? 6 : 0;
+      const current = phase && elapsed ? 77349232 + (funded ? 1 : 0) + (elapsed - 2) * 5 : height + elapsed * 5 - lagBlocks;
       const time = n => {
         if (n !== current && TEST_SCENARIO === "future") return Date.now() + 3000;
         if (n !== current && TEST_SCENARIO === "short-interval") return Date.now() - 29000;
