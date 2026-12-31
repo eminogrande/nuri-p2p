@@ -1,5 +1,10 @@
 // nuri-side client agent, reverse leg: locks USDC on Base, receives Arkade sats.
-// usage: node --experimental-eventsource nuri-receive.mjs [usdcUnits]
+// usage: node --experimental-eventsource nuri-receive.mjs [usdcUnits] [--agent alice|bob]
+// --agent (env NURI_AGENT, default alice) picks which agent this run is: the
+// Arkade identity it receives into and the EVM key it locks with. alice = the
+// "client" identity with MAKER_EVM_KEY, bob = the "solver" identity with
+// TAKER_EVM_KEY. Only the identity and the key change; every check below is
+// the same for both.
 import { hex } from '@scure/base'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -19,6 +24,18 @@ const say = (...a) => console.log(...a)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const SOLVER_URL = process.env.SOLVER_URL ?? 'http://127.0.0.1:8899'
 
+// Which agent this run is: the Arkade identity it receives into and the EVM
+// key it locks with. Nothing else about the run changes with the agent.
+const agentArg = process.argv.indexOf('--agent')
+const AGENT = (agentArg > -1 ? process.argv[agentArg + 1] : process.env.NURI_AGENT) ?? 'alice'
+const AGENTS = {
+  alice: { role: 'client', evmKey: 'MAKER_EVM_KEY' },
+  bob: { role: 'solver', evmKey: 'TAKER_EVM_KEY' },
+}
+const agent = AGENTS[AGENT]
+if (!agent) fail(`unknown agent ${AGENT}: use --agent ${Object.keys(AGENTS).join('|')}`)
+say('agent', AGENT, '| arkade identity', agent.role, '| evm key', agent.evmKey)
+
 async function main() {
   if (process.env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE !== '1')
     fail('receive requires NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1 (Arkade confirmation depth unavailable)')
@@ -26,9 +43,9 @@ async function main() {
   const provider = new ethers.JsonRpcProvider(process.env.BASE_RPC ?? 'https://base-rpc.publicnode.com', 8453,
     { staticNetwork: true, cacheTimeout: -1, batchMaxCount: 1 })
   const keys = JSON.parse(readFileSync('/root/nuri-p2p/swaps/keys.json', 'utf8'))
-  const wallet = new ethers.Wallet(keys.MAKER_EVM_KEY, provider)
+  const wallet = new ethers.Wallet(keys[agent.evmKey], provider)
 
-  const ctx = await openContext('client')
+  const ctx = await openContext(agent.role)
   const payoutAddress = await ctx.wallet.getAddress()
   const payoutPubkey = hex.encode(await ctx.identity.xOnlyPublicKey())
   const serverKey = ctx.wallet.arkServerPublicKey
@@ -96,6 +113,7 @@ async function main() {
   say('covenant matches:', address)
 
   const note = { what: 'USDC -> arkade:BTC, client side recovery note', created: new Date().toISOString(), preimage, paymentHash, rfqId,
+    agent: AGENT,
     evmContract: V6, token: USDC, evmAmount: quote.from_amount, evmClaimAddress: p.evm_claim_address, evmRefundAddress: refund,
     validUntil: quote.valid_until, minConfirmations: p.min_confirmations, minAgeSeconds: p.min_age_seconds,
     evmTimeoutBlock, covenantAddress: address, pkScript, payoutAddress, refundLocktime: quote.refund_locktime, toAmountSats: quote.to_amount }
@@ -174,7 +192,7 @@ async function main() {
   mkdirSync('/root/nuri-p2p/proofs', { recursive: true })
   writeFileSync(`/root/nuri-p2p/proofs/arkade-receive-${paymentHash.slice(0, 12)}.json`, JSON.stringify({
     what: 'one real Arkade <-> EVM swap, USDC on Base -> arkade:BTC, both legs driven as one swap',
-    rfqId, paymentHash, evmLockTx: lockTx.hash, evmLockBlock: lr.blockNumber, evmSwapKey: key,
+    agent: AGENT, rfqId, paymentHash, evmLockTx: lockTx.hash, evmLockBlock: lr.blockNumber, evmSwapKey: key,
     evmAmount: quote.from_amount, sats: quote.to_amount, covenantAddress: address, arkadeClaimTx: claimTxid,
     note: 'no preimage here; the recovery note in swaps/ holds it', at: new Date().toISOString(),
   }, null, 1))

@@ -2,8 +2,12 @@
 // itself, claims the USDC, and refuses anything that does not match our own derivation.
 // A recovery note is written BEFORE any funds move; --resume continues from it.
 //
-// usage: node --experimental-eventsource nuri-swap.mjs [sats]
+// usage: node --experimental-eventsource nuri-swap.mjs [sats] [--agent alice|bob]
 //        node --experimental-eventsource nuri-swap.mjs --resume swaps/arkade-swap-<hash>.json
+// --agent (env NURI_AGENT, default alice) picks which agent this run is: the
+// Arkade identity and the EVM claim key it uses. alice = the "client" identity
+// with MAKER_EVM_KEY, bob = the "solver" identity with TAKER_EVM_KEY. Only the
+// identity and the key change; every check below is the same for both.
 // HTTP is the default. For a directed Nostr RFQ instead, set NOSTR_RELAY and
 // SOLVER_NOSTR_PUBKEY. QUOTE_ONLY=1 previews terms without authorizing funding.
 import { hex } from '@scure/base'
@@ -31,6 +35,17 @@ const SOLVER_URL = process.env.SOLVER_URL ?? 'http://127.0.0.1:8899'
 const notePath = (note) => `${NOTE_DIR}/arkade-swap-${note.paymentHash.slice(0, 12)}.json`
 
 const claimNonce = wallet => readNonce(wallet.provider, wallet.address, 'pending')
+// Which agent this run is: the Arkade identity it spends from and the EVM key
+// it claims with. Nothing else about the run changes with the agent.
+const agentArg = process.argv.indexOf('--agent')
+const AGENT = (agentArg > -1 ? process.argv[agentArg + 1] : process.env.NURI_AGENT) ?? 'alice'
+const AGENTS = {
+  alice: { role: 'client', evmKey: 'MAKER_EVM_KEY' },
+  bob: { role: 'solver', evmKey: 'TAKER_EVM_KEY' },
+}
+const agent = AGENTS[AGENT]
+if (!agent) fail(`unknown agent ${AGENT}: use --agent ${Object.keys(AGENTS).join('|')}`)
+say('agent', AGENT, '| arkade identity', agent.role, '| evm key', agent.evmKey)
 
 // A fresh run and --resume have exactly the same disclosure gate. Never ask
 // the provider to estimate a claim (the calldata already reveals the secret).
@@ -84,7 +99,7 @@ const finish = async (note, ctx, wallet) => {
   mkdirSync('/root/nuri-p2p/proofs', { recursive: true })
   writeFileSync(`/root/nuri-p2p/proofs/arkade-swap-${note.paymentHash.slice(0, 12)}.json`, JSON.stringify({
     what: 'one real Arkade <-> EVM swap: arkade:BTC -> USDC on Base, both legs driven as one swap',
-    rfqId: note.rfqId, paymentHash: note.paymentHash,
+    agent: AGENT, rfqId: note.rfqId, paymentHash: note.paymentHash,
     client: { arkade: note.refundAddress, covenantAddress: note.covenantAddress, pkScript: note.pkScript, fundTxid: note.fundTxid },
     solver: { pubkey: note.solverPubkey, evmRefundAddress: note.evmRefundAddress },
     contract: { address: V6, version: 6 },
@@ -101,20 +116,20 @@ async function main() {
   const provider = new ethers.JsonRpcProvider(process.env.BASE_RPC ?? 'https://base-rpc.publicnode.com', 8453,
     { staticNetwork: true, cacheTimeout: -1, batchMaxCount: 1 })
   const keys = JSON.parse(readFileSync(`${NOTE_DIR}/keys.json`, 'utf8'))
-  const wallet = new ethers.Wallet(keys.MAKER_EVM_KEY, provider)
+  const wallet = new ethers.Wallet(keys[agent.evmKey], provider)
   const resumeArg = process.argv.indexOf('--resume')
   if (resumeArg > -1) {
     if (process.env.QUOTE_ONLY === '1') fail('cannot resume in quote-only mode')
     const note = JSON.parse(readFileSync(process.argv[resumeArg + 1], 'utf8'))
     await checkSwap(provider, note, 'send', wallet.address, { funding: false })
-    const ctx = await openContext('client')
+    const ctx = await openContext(agent.role)
     await finish(note, ctx, wallet)
     await ctx.wallet.dispose?.()
     return
   }
 
   const AMOUNT = sats(Number(units(process.argv[2] ?? '500')))
-  const ctx = await openContext('client')
+  const ctx = await openContext(agent.role)
   const refundAddress = await ctx.wallet.getAddress()
   const serverKey = ctx.wallet.arkServerPublicKey
   const balance = await ctx.wallet.getBalance()
@@ -186,7 +201,7 @@ async function main() {
     evmAmount: quote.to_amount, evmTimeoutBlock: p.evm_timeout_block,
     refundLocktime: quote.refund_locktime, validUntil: quote.valid_until,
     minConfirmations: p.min_confirmations, minAgeSeconds: p.min_age_seconds,
-    keys: { evmClaimKey: 'MAKER_EVM_KEY in swaps/keys.json', arkadeMnemonic: 'client in swaps/arkade.json' },
+    keys: { evmClaimKey: `${agent.evmKey} in swaps/keys.json`, arkadeMnemonic: `${agent.role} in swaps/arkade.json` },
   }
   await claimNonce(wallet) // Availability only. The claim always reads a fresh nonce.
   const { key, tip } = await checkSwap(provider, note, 'send', wallet.address, {
