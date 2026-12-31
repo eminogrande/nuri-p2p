@@ -11,8 +11,11 @@ const save = (d) => { mkdirSync(FILE.replace(/\/[^/]*$/, ''), { recursive: true 
 
 export const openContext = async (role) => {
   const d = load()
-  if (!d[role]) d[role] = { mnemonic: generateMnemonic(wordlist, 128), created: new Date().toISOString() }
-  save(d)
+  if (!d[role]) {
+    if (cmd !== 'init') throw new Error('Missing wallet role. Initialize it explicitly before use.')
+    d[role] = { mnemonic: generateMnemonic(wordlist, 128), created: new Date().toISOString() }
+    save(d)
+  }
   return createArkadeContext({
     mnemonic: d[role].mnemonic,
     operatorUrl: process.env.ARKADE_OPERATOR_URL ?? 'https://arkade.computer',
