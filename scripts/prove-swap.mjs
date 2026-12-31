@@ -31,7 +31,7 @@ import {
   refundTx as btcRefundTx,
 } from "../src/btc.mjs";
 import {
-  swapKey, isLocked, lockTx, claimTx as evmClaimTx, refundTx as evmRefundTx,
+  swapKeyV3, isLocked, lockTx, claimTx as evmClaimTx, refundTx as evmRefundTx,
   claimWindowOk, preimageFromClaimTx,
 } from "../src/evm-htlc.mjs";
 import {
@@ -203,7 +203,7 @@ const evmSwap = {
   refundAddress: takerEvm.address,
   timelock: takerRefundAt,
 };
-const key = swapKey(evmSwap);
+const key = swapKeyV3(evmSwap);
 
 say("\nplan:");
 say(`  maker EVM    ${makerEvm.address}`);

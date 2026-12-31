@@ -1,12 +1,13 @@
 import fs from "node:fs";
-import { getBytes, keccak256, toBeHex } from "ethers";
+import { getBytes, keccak256, toBeHex, toQuantity } from "ethers";
 import { V6, USDC, swap } from "../../src/arkade-safety.mjs";
 
 const { TEST_NOTES, TEST_SCENARIO } = process.env;
 const { runtime } = JSON.parse(fs.readFileSync("src/abi/erc20swap-v6.json"));
+const control = JSON.parse(fs.readFileSync("proofs/arkade-swap-d4352cb6a710.json"));
 const key = "22".repeat(32), script = "5120" + key;
 const signer = "0x" + "11".repeat(20);
-const now = Math.floor(Date.now() / 1000), height = 77000000;
+const now = Math.floor(Date.now() / 1000), height = 78000000;
 let approved = false, funded = false, elapsed = 0;
 Date.now = () => (now + elapsed) * 1000;
 if (TEST_SCENARIO === "payout") globalThis.setTimeout = cb => { elapsed += 30; cb(); };
@@ -77,7 +78,9 @@ export const ethers = {
         console.log("history unavailable");
         externalError();
       }
-      return toBeHex(1, 32);
+      if (tag === "latest") return toBeHex(1, 32);
+      const positive = data === swap.encodeFunctionData("swaps", [control.evmSwapKey]) && tag === toQuantity(control.claimBlock - 1);
+      return toBeHex(positive && TEST_SCENARIO !== "zeros" ? 1 : 0, 32);
     }
   },
 };

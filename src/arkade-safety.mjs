@@ -10,6 +10,7 @@ import { CHAIN_ID, TOKENS } from "./constants.mjs";
 import { assertBlockHeight, swapKey, swapValues } from "./evm-htlc.mjs";
 
 const proof = JSON.parse(readFileSync(new URL("../proofs/erc20swap-v6-deploy.json", import.meta.url)));
+const history = JSON.parse(readFileSync(new URL("../proofs/arkade-swap-d4352cb6a710.json", import.meta.url)));
 const artifact = readFileSync(new URL("./abi/erc20swap-v6.json", import.meta.url));
 const checksum = readFileSync(new URL("./abi/erc20swap-v6.sha256", import.meta.url), "utf8").match(/^([a-f0-9]{64}) /m);
 if (sha256(artifact) !== "0x" + checksum?.[1]) throw new Error("ERC20Swap ABI checksum mismatch");
@@ -132,8 +133,9 @@ export function checkWindows(note, direction, tip, now, funding, margin = proces
     refuse("stale or invalid Base tip");
   const ark = note.refundLocktime;
   if (!Number.isSafeInteger(ark) || ark <= now || ark > 0xffffffff || blocks <= 0) refuse("expired or invalid refund deadline");
-  // Floor the fast (0.2 s) bound, ceil the slow (0.25 s) bound.
-  const early = now + Math.floor(blocks / 5);
+  // The solver sizes to whole Unix seconds with zero spare margin. Allow
+  // only the fractional second lost between quote and observation on receive.
+  const early = now + Math.ceil(blocks / 5);
   const late = now + Math.ceil(blocks / 4);
   const send = direction === "send";
   if (send ? late + gap > ark : ark + gap > early) refuse("insufficient refund ordering margin");
@@ -141,7 +143,8 @@ export function checkWindows(note, direction, tip, now, funding, margin = proces
   const observe = Math.max(Math.ceil((depth - 1) / 4), age) + 60;
   if (funding && (!Number.isSafeInteger(note.validUntil) || note.validUntil <= now + observe))
     refuse("quote expires before funding can be observed");
-  if ((send ? early : ark) - now < 1800 + (funding ? observe : 0)) refuse("insufficient claim window");
+  const required = 1800 + (funding ? observe : 0);
+  if (send ? blocks < required * 5 : ark - now < required) refuse("insufficient claim window");
 }
 
 export async function checkSwap(provider, note, direction, signer, { funding = true, minimum } = {}) {
@@ -154,9 +157,7 @@ export async function checkSwap(provider, note, direction, signer, { funding = t
   const key = await verifyDeployment(provider, lock);
   if ((!funding || note.evmSwapKey !== undefined) && note.evmSwapKey !== key) refuse("saved swap key mismatch");
   const tip = await provider.getBlock("latest");
-  // Make sure this endpoint can serve historical state before committing.
-  // For a new hash an absent lock is expected, an unreadable answer is fatal.
-  if (funding) await historicalLock(provider, key, tip, note);
+  if (funding) await requireHistory(provider, key, tip, note);
   checkWindows(note, direction, tip, Math.floor(Date.now() / 1000), funding);
   return { key, data, tip };
 }
@@ -168,19 +169,38 @@ export async function locked(provider, key, block = "latest") {
   return true;
 }
 
-async function historicalLock(provider, key, tip, note) {
-  const { depth, age } = observationPolicy(note);
+async function probeBlock(provider, tip, depth) {
   const height = tip.number - depth + 1;
   if (height < 1) refuse("insufficient Base history");
   const block = await provider.getBlock(height);
   if (block?.number !== height || !Number.isSafeInteger(block.timestamp) || block.timestamp <= 0)
     refuse("historical Base block unavailable");
-  const present = await locked(provider, key, toQuantity(height));
-  return present && tip.timestamp - block.timestamp >= age;
+  return block;
+}
+
+// An unfunded key reads zero even on a healthy archive. Check a public v6
+// mapping transition as a positive and negative control, plus the actual
+// depth we'll need. A zero-filled response or a tag ignored as latest fails.
+async function requireHistory(provider, key, tip, note) {
+  const { depth } = observationPolicy(note);
+  try {
+    const block = await probeBlock(provider, tip, depth);
+    const tag = toQuantity(block.number);
+    const [before, after, version, present] = await Promise.all([
+      locked(provider, history.evmSwapKey, toQuantity(history.claimBlock - 1)),
+      locked(provider, history.evmSwapKey, toQuantity(history.claimBlock)),
+      view(provider, "version", [], tag), locked(provider, key, tag),
+    ]);
+    if (before && !after && BigInt(version) === 6n && !present) return;
+  } catch { /* Do not propagate an RPC URL or response body. */ }
+  refuse("cannot verify historical Base state for a new lock");
 }
 
 export async function provenLock(provider, key, tip, note) {
-  return await historicalLock(provider, key, tip, note) && await locked(provider, key);
+  const { depth, age } = observationPolicy(note);
+  const block = await probeBlock(provider, tip, depth);
+  return tip.timestamp - block.timestamp >= age &&
+    await locked(provider, key, toQuantity(block.number)) && await locked(provider, key);
 }
 
 // findLockups exposes spendable virtual outputs, not Bitcoin confirmation

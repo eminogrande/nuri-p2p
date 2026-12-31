@@ -20,7 +20,8 @@ for (const client of ["client", "receive"]) {
   test(client + " refuses before wallet calls on wrong or unreadable identity or absent floor", t => {
     const dir = mkdtempSync(join(tmpdir(), "arkade-gate-"));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
-    for (const [scenario, reason] of [["wrong", /wrong Base chain/], ["offline", /external error/], ["missing", /minimum/]]) {
+    for (const [scenario, reason] of [["wrong", /wrong Base chain/], ["offline", /external error/],
+      ["zeros", /cannot verify historical/], ["missing", /minimum/]]) {
       const log = run(client, scenario, dir);
       assert.match(log, reason);
       if (scenario !== "missing") assert.match(log, /identity read/);

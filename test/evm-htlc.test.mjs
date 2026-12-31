@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Interface, Wallet } from "ethers";
 import {
-  ERC20SWAP_ABI, swapKey, tipHeight, isLocked, lockTx, claimTx, refundTx,
+  ERC20SWAP_ABI, swapKeyV3 as swapKey, tipHeight, isLocked, lockTx, claimTx, refundTx,
   preimageFromClaimTx, assertBlockHeight, claimDeadlineOk, claimWindowOk,
 } from "../src/evm-htlc.mjs";
 

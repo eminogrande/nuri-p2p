@@ -66,10 +66,8 @@ export function swapValues({ preimageHash, amount, token, claimAddress, refundAd
   return [asBytes32(preimageHash, "preimageHash"), amount, getAddress(token), getAddress(claimAddress), getAddress(refundAddress), timelock];
 }
 
-// Only the original one-argument API defaults to the vendored v3 contract.
-// Arkade supplies the verified version and compares with hashValues or a saved key.
+// The mapping key has no version tag. Never guess its encoding.
 export function swapKey(lock, version, expectedKey) {
-  if (arguments.length === 1) version = 3;
   if (version !== 3 && version !== 6) throw new Error("unknown ERC20Swap version");
   const types = ["bytes32", "uint256", "address", "address", "address", "uint256"];
   const values = swapValues(lock);
@@ -77,6 +75,9 @@ export function swapKey(lock, version, expectedKey) {
   if (arguments.length >= 3 && key !== expectedKey) throw new Error("ERC20Swap key mismatch");
   return key;
 }
+
+// Only for the legacy v3 driver and recovery tool.
+export const swapKeyV3 = (lock) => swapKey(lock, 3);
 
 export const tipHeight = (provider) => provider.getBlockNumber();
 

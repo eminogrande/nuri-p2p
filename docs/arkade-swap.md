@@ -49,13 +49,22 @@ Supply a positive decimal integer for that invocation. There is no default floor
 check the quote, x-only solver key, both Taproot scripts, derived covenant and five-argument
 calldata. Before approval or funding they read Base chain ID 8453, the [v6 deployment](../proofs/erc20swap-v6-deploy.json)
 runtime hash and version, Base USDC code and six decimals, and compare the exact key with
-`hashValues`. A historical state read must work. The ABI and source pin live in `src/abi/`.
-The vendored contracts and Forge tests cover v3.
+`hashValues`. Before spending, the endpoint must show the public second send lock present
+at block 77,311,468 and cleared at 77,311,469. It must also serve v6 and the proposed
+key at the required observation depth. An endpoint returning zeros for history fails.
+The ABI and source pin live in `src/abi/`. The vendored contracts and Forge tests cover v3.
+The shared `swapKey` requires a version. Legacy v3 tools must import `swapKeyV3` explicitly.
+An untracked recovery tool using the old name needs `import { swapKeyV3 as swapKey }`
+in its existing import from `src/evm-htlc.mjs` before using this revision.
 
 - Set `NURI_ORDER_MARGIN_SECONDS` to a positive integer to override 7,200 s. Send requires
   the latest Base refund (0.25 s/block) plus this margin before or at the Arkade refund.
   Receive requires the Arkade refund plus the margin before or at the earliest Base refund
-  (0.20 s/block). The client rejects a future tip or one over five seconds old. It reserves
+  (0.20 s/block). **The client margin cannot exceed the solver's order margin.** The pinned
+  solver leaves zero slack by design at equal settings. Both estimates round up to whole
+  Unix seconds for ordering. This allows less than one second of receive-side rounding
+  drift. A full second short still fails. The claim window uses the unrounded block count.
+  The client rejects a future tip or one over five seconds old. It reserves
   1,800 s to claim and, before funding, time for depth and age plus 60 s for inclusion and
   polling. Quote validity must cover observation even after approval.
 - Before disclosure the client checks the signer, deployment, key and remaining windows again.

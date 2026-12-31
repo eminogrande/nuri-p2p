@@ -4,19 +4,20 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, s
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { MaxUint256, ZeroAddress, ZeroHash, keccak256, sha256, toBeHex, toQuantity } from "ethers";
-import { swapKey, swapValues } from "../src/evm-htlc.mjs";
+import { swapKey, swapKeyV3, swapValues } from "../src/evm-htlc.mjs";
 import {
   V6, USDC, checkCovenantInputs, checkSwap, checkWindows, lockTerms, observationPolicy,
   observePayout, provenLock, safeMessage, saveNote, swap, units, verifyDeployment,
 } from "../src/arkade-safety.mjs";
 
 const proof = JSON.parse(readFileSync("proofs/erc20swap-v6-deploy.json"));
+const control = JSON.parse(readFileSync("proofs/arkade-swap-d4352cb6a710.json"));
 const { runtime } = JSON.parse(readFileSync("src/abi/erc20swap-v6.json"));
 const vector = proof.keyVector.inputs;
 const legacy = "0xfbee5e83991586b683761286ea11166519d289972bb6dc2aa3c7d2e44348f0c4";
 const key6 = "0x968afdaaef2e75c40e54079c69c8f1613bb94af6fc95ca4272211a6c96dac895";
 const now = Math.floor(Date.now() / 1000);
-const tip = { number: 77_000_000, timestamp: now };
+const tip = { number: 78_000_000, timestamp: now };
 const preimage = "ab".repeat(32);
 const note = {
   evmContract: V6, token: USDC, evmAmount: "160000", preimage,
@@ -44,12 +45,17 @@ function rpc(o = {}) {
       assert.equal(to, V6);
       const { name, args } = swap.parseTransaction({ data });
       calls.push({ name, args, tag });
-      if (name === "version") return o.version ?? word(6);
+      if (name === "version") return tag === "latest" ? o.version ?? word(6) : o.probeVersion ?? word(6);
       if (name === "hashValues") return o.key ?? key;
       assert.equal(name, "swaps");
+      if (o.pruned) throw new Error("no historical state");
+      if (args[0] === control.evmSwapKey) {
+        if (tag === toQuantity(77311468)) return o.before ?? word(1);
+        assert.equal(tag, toQuantity(77311469));
+        return o.after ?? word(0);
+      }
       assert.equal(args[0], key);
       if (tag === "latest") return o.latest ?? word(1);
-      if (o.pruned) throw new Error("no historical state");
       return o.history ?? word(1);
     },
   };
@@ -58,7 +64,8 @@ function rpc(o = {}) {
 test("v3 and v6 each accept only their own exact deployment vector", () => {
   const terms = { ...vector, claimAddress: vector.claim, refundAddress: vector.refund };
   assert.equal(proof.keyVector.hashValues, key6);
-  assert.equal(swapKey(terms), legacy);
+  assert.throws(() => swapKey(terms), /version/);
+  assert.equal(swapKeyV3(terms), legacy);
   for (const [version, expected, other] of [[3, legacy, key6], [6, key6, legacy]]) {
     assert.equal(swapKey(terms, version, expected), expected);
     assert.throws(() => swapKey(terms, version, other), /key mismatch/);
@@ -129,8 +136,13 @@ test("a local floor is mandatory independently in each direction and historical 
     for (const minimum of [undefined, "0", "1.2", String(output + 1)])
       await assert.rejects(checkSwap(rpc(), n, direction, who, { funding: true, minimum }), /minimum|integer units/);
     const min = { funding: true, minimum: String(output) };
-    assert.equal((await checkSwap(rpc(), n, direction, who, min)).key, key);
-    await assert.rejects(checkSwap(rpc({ pruned: true }), n, direction, who, min), /historical/);
+    const healthy = rpc({ history: word(0) });
+    assert.equal((await checkSwap(healthy, n, direction, who, min)).key, key);
+    assert.ok(healthy.calls.some(c => c.name === "version" && c.tag === toQuantity(tip.number - 150)));
+    for (const bad of [{ pruned: true }, { before: word(0) }, { after: word(1) }, { noBlock: true },
+      { probeVersion: word(0) }, { history: "0x" }, { history: word(1) }]) {
+      await assert.rejects(checkSwap(rpc({ history: word(0), ...bad }), n, direction, who, min), /historical/);
+    }
   }
   await assert.rejects(checkSwap(rpc(), { ...receive, toAmountSats: 0 }, "receive", vector.refund, { minimum: "1" }));
   await assert.rejects(checkSwap(rpc(), { ...note, evmSwapKey: swapKey(lock, 3) }, "send", vector.claim, { funding: false }), /saved/);
@@ -141,7 +153,8 @@ test("order margin includes equality, conservative fractions, both clocks and re
   check(note, "send", {});
   check(receive, "receive", { refundLocktime: now + 12800 });
   assert.throws(() => check(note, "send", { evmTimeoutBlock: note.evmTimeoutBlock + 1 }), /margin/);
-  assert.throws(() => check(receive, "receive", { refundLocktime: now + 12800, evmTimeoutBlock: note.evmTimeoutBlock - 1 }), /margin/);
+  check(receive, "receive", { refundLocktime: now + 12800, evmTimeoutBlock: note.evmTimeoutBlock - 4 });
+  assert.throws(() => check(receive, "receive", { refundLocktime: now + 12800, evmTimeoutBlock: note.evmTimeoutBlock - 5 }), /margin/);
   assert.throws(() => check(note, "send", { refundLocktime: now + 24999 }), /margin/);
   assert.throws(() => check(receive, "receive", { refundLocktime: now + 20001 }), /margin/);
   assert.throws(() => check(note, "send", {}, "7201"), /margin/);
@@ -151,6 +164,26 @@ test("order margin includes equality, conservative fractions, both clocks and re
   assert.throws(() => check(note, "send", { evmTimeoutBlock: tip.number }), /expired/);
   for (const timestamp of [undefined, now - 6, now + 1])
     assert.throws(() => checkWindows(note, "send", { ...tip, timestamp }, now, true), /tip/);
+});
+
+test("recorded Base lock headers pass at exactly the solver margin, never a full second over", () => {
+  for (const [direction, number, timestamp, evmTimeoutBlock, refundLocktime] of [
+    ["send", 77234677, 1798637311, 79655386, 1799249689],
+    ["send", 77311447, 1798652665, 79732165, 1799265045], // last block before lock
+    ["send", 77311448, 1798652665, 79732165, 1799265045],
+    ["receive", 77349235, 1798660222, 77449227, 1798673021],
+  ]) {
+    const terms = { ...note, evmTimeoutBlock, refundLocktime, validUntil: timestamp + 900 };
+    const check = (change, margin = "7200", funding = true) =>
+      checkWindows({ ...terms, ...change }, direction, { number, timestamp }, timestamp, funding, margin);
+    check({});
+    check({}, "7200", false);
+    assert.throws(() => check({}, "7201"), /margin/);
+    assert.throws(() => check({ refundLocktime: refundLocktime + (direction === "send" ? -1 : 1) }), /margin/);
+    assert.throws(() => check({ refundLocktime: direction === "send" ? timestamp + 1 : timestamp + 30000 }), /margin/);
+    assert.throws(() => check({ refundLocktime: timestamp }), /expired/);
+    assert.throws(() => check({ evmTimeoutBlock: number }), /expired/);
+  }
 });
 
 test("observation and inclusion must still fit after approval, expired quotes do not block safe disclosure", () => {
