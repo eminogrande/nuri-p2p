@@ -33,7 +33,7 @@
 // env: ROUNDS=10 START_ROUND=1 PLAN_JSON='[...]' SEND_SATS=330 RECEIVE_UNITS=
 //      SOLVER_DIR=/root/arkade-solver LIVE_REPO=/root/nuri-p2p
 //      AGENTS_FILE=scripts/arkade-agents.json ROUND_TIMEOUT_MS=2700000
-//      LOCK_GAS_EST=0.0008 CLAIM_GAS_EST=0.00035 USDC_MARGIN_BPS=200
+//      LOCK_GAS_EST=0.0008 CLAIM_GAS_EST=0.00035 USDC_MARGIN_BPS=200 RECEIVE_PAD_BPS=150
 import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, createWriteStream, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -295,15 +295,20 @@ const main = async () => {
     const lockGasEst = LOCK_GAS_EST ? Number(LOCK_GAS_EST) : ((GAS.approve + GAS.lock) * weiPerGas * 1.5) / 1e18
     const claimGasEst = CLAIM_GAS_EST ? Number(CLAIM_GAS_EST) : (GAS.claim * weiPerGas * 1.5) / 1e18
     const expectedUnits = Math.floor(SEND_SATS * ups)
+    // The solver converts the USDC amount back to sats and refuses anything
+    // below the corridor floor, so the amount needs a cushion: a price tick
+    // between this read and the solver's check would otherwise land just
+    // under SEND_SATS and come back as amount_out_of_range.
+    const receivePadBps = Number(process.env.RECEIVE_PAD_BPS ?? '150')
     const receiveUnits = process.env.RECEIVE_UNITS
       ? BigInt(process.env.RECEIVE_UNITS)
-      : BigInt(Math.ceil((Number(SEND_SATS) * ups))) // quotes back to SEND_SATS sats
+      : BigInt(Math.ceil((Number(SEND_SATS) * ups) * (1 + receivePadBps / 10000)))
     const expectedCovenantSats = Number(receiveUnits) / ups
     const needUnits = BigInt(Math.ceil(expectedUnits * (1 + USDC_MARGIN_BPS / 10000)))
     record.preflight = {
       priceUnitsPerSat: ups, sendSats: SEND_SATS, expectedUsdcUnits: expectedUnits,
       receiveUnits: receiveUnits.toString(), expectedCovenantSats: Math.floor(expectedCovenantSats),
-      usdcMarginBps: USDC_MARGIN_BPS, baseFeePerGas: Number(tip.baseFeePerGas),
+      usdcMarginBps: USDC_MARGIN_BPS, receivePadBps: receivePadBps, baseFeePerGas: Number(tip.baseFeePerGas),
       lockGasEstEth: lockGasEst, claimGasEstEth: claimGasEst,
     }
     const pre = await snapshot()

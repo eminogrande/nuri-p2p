@@ -1,0 +1,191 @@
+{
+ "round": 7,
+ "direction": "send",
+ "client": "bob",
+ "solver": "alice",
+ "status": "completed",
+ "preflight": {
+  "priceUnitsPerSat": 491.05879999999996,
+  "sendSats": 330,
+  "expectedUsdcUnits": 162049,
+  "receiveUnits": "162050",
+  "expectedCovenantSats": 330,
+  "usdcMarginBps": 200,
+  "baseFeePerGas": 5000000,
+  "lockGasEstEth": 0.000001954275,
+  "claimGasEstEth": 8.2152e-7
+ },
+ "balancesBefore": {
+  "alice": {
+   "evmEth": "0.002247926106871192",
+   "evmUsdcUnits": "926958",
+   "arkadeClientViewSats": "0[object Object][object Object][object Object][object Object]",
+   "arkadeSolverViewSats": "0[object Object][object Object][object Object][object Object]"
+  },
+  "bob": {
+   "evmEth": "0.000604064786458003",
+   "evmUsdcUnits": "652168",
+   "arkadeClientViewSats": "0[object Object][object Object]",
+   "arkadeSolverViewSats": "0[object Object][object Object]"
+  }
+ },
+ "projectedBalances": {
+  "client": {
+   "clientView": 660,
+   "solverView": 990,
+   "usdc": 490118,
+   "eth": 0.0005937831264580031
+  },
+  "solver": {
+   "clientView": 2361,
+   "solverView": 2361,
+   "usdc": 1089008,
+   "eth": 0.0022387772018711925
+  }
+ },
+ "projectedShortfall": [],
+ "clientEnv": {
+  "NURI_MIN_USDC_UNITS": "160428"
+ },
+ "quote": {
+  "fromAmount": 330,
+  "toAmount": "162049",
+  "toAmountSats": null,
+  "refundLocktime": 1799351703,
+  "evmTimeoutBlock": 80165456,
+  "validUntil": 1798740219,
+  "minConfirmations": 151,
+  "minAgeSeconds": 30,
+  "evmSwapKey": "0xc30beb78bb1e065ab46c43bfea2dff82fc6b467936c4cebf2fd1227f9a9d8b37",
+  "policy": "the solver quotes 151 confirmations and 30 s of lock age; the fixed clients refuse anything else"
+ },
+ "margins": {
+  "arkadeRefundWindowSeconds": 612383,
+  "evmTimeoutBlocks": 2420732,
+  "evmTimeoutSecondsApprox": 605183,
+  "quoteValidForSeconds": 899,
+  "observedAt": "2026-12-31T17:48:40.500Z"
+ },
+ "clientLog": "<live repo>/swaps/roundtrip-logs/round-7-bob.log",
+ "clientExitCode": 0,
+ "paymentHash": "23ea4d852708fc18fb6dd9fa50d627d6ff10f73ad2d21afbeeaf86ebf2a4fd9b",
+ "rfqId": "f3fa625d4b1441d5bdd994e7de35296f8fde7db835d11040f3c39531e3ee2795",
+ "sats": 330,
+ "usdcUnits": "162049",
+ "swapProof": "arkade-swap-23ea4d852708.json",
+ "solverEvidence": {
+  "id": "61a0cfcb-eee9-437d-81d7-79fefb77bba4",
+  "finalState": "claimed",
+  "failureReason": null,
+  "row": {
+   "id": "61a0cfcb-eee9-437d-81d7-79fefb77bba4",
+   "state": "claimed",
+   "created_at": 1798739319,
+   "updated_at": 1798739394,
+   "payment_hash": "23ea4d852708fc18fb6dd9fa50d627d6ff10f73ad2d21afbeeaf86ebf2a4fd9b",
+   "amount_sats": 330,
+   "payout_sats": 330,
+   "evm_amount": "162049",
+   "token_address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+   "evm_contract_address": "12ff779f2da1e4266e1ca024cbee3a230cdae43b",
+   "evm_chain_id": 8453,
+   "evm_timeout": 80165456,
+   "valid_until": 1798740219,
+   "min_confirmations": 151,
+   "min_age_seconds": 30,
+   "evm_lock_txid": "0x62abb66a38e86b893d8c6800dff4e5c11f60155959daf68e28fa6f6fb9b82396",
+   "evm_refund_txid": null,
+   "evm_claim_txid": null,
+   "evm_claim_address": "0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa",
+   "evm_refund_address": "01735e2d0d52c57434c1119bb3d3e9b6574f8843",
+   "refund_locktime": 1799351703,
+   "provider_pubkey": "f16cb845e1bd40a7fcc2be0d8488479fdb1e8c7a6759723d3137b120e371a319",
+   "server_pubkey": "8202bebddeb1f7442803897a85eaf3ce9254d07df0172fc3725ab5f0d097779c",
+   "claim_delay": 605184,
+   "refund_delay": 605184,
+   "refund_without_receiver_delay": 609280,
+   "pk_script": "5120cd52a7c4a433a930cbcd17af1b156b8b9f8c1d9c9707a57fb77c181a4699c2f5",
+   "lockup_address": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameen2j5lz2gvafxr9u69a0rv2khzul3swee9c854lmwlqcrfrfnsh4f5354f",
+   "refund_pk_script": "51203d139c6a3a8f10a92291817fbe086c34d664acaeb5fdb1d7ab7e7a9f8e3283c1",
+   "emulator_pubkey": "0239c196415da47b26456a101daaa12ba9e445bfe153197f1e2b750bf40e52092e",
+   "client_refund_pubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+   "receiver_pk_script": "5120db69f08b5868d326f6f2796e8bfed2b0190e9023514c300658ae1d44777c3a40",
+   "non_interactive_parameters": "1",
+   "claim_ark_txid": "90081b0ff01216273b710ad908278282ae636a88ec617cea37a7ff450efd1a76",
+   "claim_progress": "{\"collateral\":[{\"txid\":\"af47da282c9dfd4ebf6a8f2f5fe9f437e6ca56a4221871339f906842b24b390a\",\"vout\":0,\"value\":330}],\"collected\":[{\"txid\":\"af47da282c9dfd4ebf6a8f2f5fe9f437e6ca56a4221871339f906842b24b390a\",\"vout\":0,\"value\":330}],\"pending\":null,\"unrolled\":{}}",
+   "refund_ark_txid": null,
+   "refund_outcome": null,
+   "rfq_id": "f3fa625d4b1441d5bdd994e7de35296f8fde7db835d11040f3c39531e3ee2795",
+   "failure_reason": null
+  },
+  "events": [
+   {
+    "at": "2026-12-31T17:48:39.000Z",
+    "from": null,
+    "to": "quoted",
+    "detail": null
+   },
+   {
+    "at": "2026-12-31T17:48:42.000Z",
+    "from": "quoted",
+    "to": "locking_evm",
+    "detail": null
+   },
+   {
+    "at": "2026-12-31T17:49:14.000Z",
+    "from": "locking_evm",
+    "to": "awaiting_claim",
+    "detail": null
+   },
+   {
+    "at": "2026-12-31T17:49:53.000Z",
+    "from": "awaiting_claim",
+    "to": "claiming",
+    "detail": null
+   },
+   {
+    "at": "2026-12-31T17:49:54.000Z",
+    "from": "claiming",
+    "to": "claimed",
+    "detail": null
+   }
+  ],
+  "preimageMatchesPaymentHash": true
+ },
+ "receipts": {
+  "baseLock": {
+   "tx": "0x62abb66a38e86b893d8c6800dff4e5c11f60155959daf68e28fa6f6fb9b82396",
+   "status": 1,
+   "blockNumber": 77744738,
+   "gasUsed": "95936",
+   "from": "0x01735e2D0d52C57434c1119Bb3D3e9b6574F8843"
+  },
+  "baseClaim": {
+   "tx": "0xc18147e8824f578733295446ba22c1e6ace8db817cc71461c344497d05b1cc77",
+   "status": 1,
+   "blockNumber": 77744927,
+   "gasUsed": "49956",
+   "from": "0xcE8A890F4abce10FcC8874171Cd3f2956eEd33fa"
+  }
+ },
+ "arkade": {
+  "covenantFund": "af47da282c9dfd4ebf6a8f2f5fe9f437e6ca56a4221871339f906842b24b390a",
+  "solverClaim": "90081b0ff01216273b710ad908278282ae636a88ec617cea37a7ff450efd1a76",
+  "covenantAddress": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameen2j5lz2gvafxr9u69a0rv2khzul3swee9c854lmwlqcrfrfnsh4f5354f"
+ },
+ "completedAt": "2026-12-31T17:49:57.068Z",
+ "balancesAfter": {
+  "alice": {
+   "evmEth": "0.002247013255637337",
+   "evmUsdcUnits": "764909",
+   "arkadeClientViewSats": "0[object Object][object Object][object Object][object Object]",
+   "arkadeSolverViewSats": "0[object Object][object Object][object Object][object Object][object Object]"
+  },
+  "bob": {
+   "evmEth": "0.000603786903962123",
+   "evmUsdcUnits": "814217",
+   "arkadeClientViewSats": "0[object Object]",
+   "arkadeSolverViewSats": "0[object Object]"
+  }
+ }
+}

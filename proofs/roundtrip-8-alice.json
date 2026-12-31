@@ -1,0 +1,90 @@
+{
+ "round": 8,
+ "direction": "receive",
+ "client": "alice",
+ "solver": "bob",
+ "status": "failed",
+ "preflight": {
+  "priceUnitsPerSat": 490.63089999999994,
+  "sendSats": 330,
+  "expectedUsdcUnits": 161908,
+  "receiveUnits": "164337",
+  "expectedCovenantSats": 334,
+  "usdcMarginBps": 200,
+  "receivePadBps": 150,
+  "baseFeePerGas": 5000000,
+  "lockGasEstEth": 0.000001954275,
+  "claimGasEstEth": 8.2152e-7
+ },
+ "balancesBefore": {
+  "alice": {
+   "evmEth": "0.002247013255637337",
+   "evmUsdcUnits": "764909",
+   "arkadeClientViewSats": "0[object Object][object Object][object Object][object Object][object Object]",
+   "arkadeSolverViewSats": "0[object Object][object Object][object Object][object Object][object Object]"
+  },
+  "bob": {
+   "evmEth": "0.000603786903962123",
+   "evmUsdcUnits": "814217",
+   "arkadeClientViewSats": "0[object Object]",
+   "arkadeSolverViewSats": "0[object Object]"
+  }
+ },
+ "projectedBalances": {
+  "client": {
+   "clientView": 2691,
+   "solverView": 2691,
+   "usdc": 764909,
+   "eth": 0.0022359100756373378
+  },
+  "solver": {
+   "clientView": 330,
+   "solverView": 330,
+   "usdc": 814217,
+   "eth": 0.0005926837239621231
+  }
+ },
+ "projectedShortfall": [],
+ "clientEnv": {
+  "NURI_MIN_SATS": "331",
+  "NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE": "1"
+ },
+ "quote": {
+  "fromAmount": "164337",
+  "toAmount": "164337",
+  "toAmountSats": 335,
+  "refundLocktime": 1798752333,
+  "evmTimeoutBlock": 77845792,
+  "validUntil": 1798740434,
+  "minConfirmations": 151,
+  "minAgeSeconds": 30,
+  "evmSwapKey": "0x89f7b4d548e30af65a269c3d857068725a4961c28edb31f9a551e07f51f6f040",
+  "policy": "the solver quotes 151 confirmations and 30 s of lock age; the fixed clients refuse anything else"
+ },
+ "margins": {
+  "arkadeRefundWindowSeconds": 12798,
+  "evmTimeoutBlocks": 99994,
+  "evmTimeoutSecondsApprox": 24998.5,
+  "quoteValidForSeconds": 899,
+  "observedAt": "2026-12-31T17:52:15.249Z"
+ },
+ "clientLog": "<live repo>/swaps/roundtrip-logs/round-8-alice.log",
+ "clientExitCode": 1,
+ "refusal": "FAILED: stale or invalid Base tip",
+ "logTail": "agent alice | arkade identity client | evm key MAKER_EVM_KEY\nclient ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameekmf7z94s6xnymm0y7tw30ld9vqep6gzx52vxqr93tsag3mhcwjq4p0r0m locking 164337 USDC units; timeout block 77845792\nquote received for 335 sats\ncovenant matches: ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjamec9wfyecndaxw9elpygua050hjg269w27s8ly7kz0ml3kjaex22s9z7helv\nrecovery note written before locking: /root/nuri-p2p/swaps/arkade-receive-40d8f1acca3d.json\napproved 164337 units\nlocked on Base: 0xb24de05db4166babf4bb7ac81fb422cf132fcdfb26ead8d8d8a21d857d5ce870 key 0x89f7b4d548e30af65a269c3d857068725a4961c28edb31f9a551e07f51f6f040\nwaiting for the funded covenant and observation window... 0 s\nwaiting for the funded covenant and observation window... 30 s\nwaiting for the funded covenant and observation window... 60 s\nwaiting for the funded covenant and observation window... 90 s\nFAILED: stale or invalid Base tip\n",
+ "failure": {
+  "reason": "the client failed and the v6 lock is live: a stranded lock. The run stops here.",
+  "stranded": {
+   "live": true,
+   "evmSwapKey": "0x89f7b4d548e30af65a269c3d857068725a4961c28edb31f9a551e07f51f6f040",
+   "evmAmount": "164337",
+   "toAmountSats": 335,
+   "evmTimeoutBlock": 77845792,
+   "refundLocktime": 1798752333,
+   "evmRefundAddress": "0x01735e2D0d52C57434c1119Bb3D3e9b6574F8843",
+   "evmClaimAddress": "0xce8a890f4abce10fcc8874171cd3f2956eed33fa",
+   "contract": "0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B",
+   "note": "the lock is live in the v6 contract; it stays until the timelock lets it be refunded, or until the owner authorises a recovery"
+  }
+ }
+}
