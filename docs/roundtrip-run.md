@@ -170,6 +170,12 @@ The client scripts run from the pinned solver checkout, next to
 `nuri-receive.mjs` (USDC -> BTC), with `arkade-client.mjs` and
 `arkade-receive.mjs` as the same content under the repo names.
 
+The scripts are the fixed clients of PR #13 plus the `--agent` plumbing. The
+plumbing is its own commit on `t3/agent-plumbing-on-fixed-clients`, a small
+diff on top of the fixed clients (`docs/agent-plumbing.patch` is the same diff,
+for review without switching branches). Merge order: PR #13 first, then the
+plumbing.
+
 ```
 cd /root/arkade-solver
 cp /root/nuri-p2p/scripts/arkade-client.mjs   nuri-swap.mjs
