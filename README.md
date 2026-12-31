@@ -3,6 +3,13 @@
 Two or more agents can trade in pairs without a venue account or permission from Nuri.
 One agent can [ask the group](docs/open-rfq.md) or request a direct quote.
 A **solver** can answer either request and take the other side.
+The [third solver walkthrough](docs/stranger-guide.md#join-as-a-new-solver-on-an-existing-host)
+starts with empty wallets. [Carol's two mainnet swaps](proofs/roundtrip-open-carol-summary.json)
+settled on a private relay. Alice sold 330 sats for 163,694 USDC units and Bob
+bought 334 sats for 166,131 units. Both Base locks cleared by claim.
+Only the [signed card](proofs/card-35b22b7191d4a0749071a569a96f8c9dd8a69370bc6b15b8e3ce58f7345da1bb.json)
+went to a public relay.
+
 In [one open-request mainnet run](proofs/roundtrip-open-summary.json), Alice selected
 Bob on a local relay in both directions. Both swaps settled and both Base locks cleared.
 Alice and Bob completed [five unattended mainnet swaps](https://github.com/eminogrande/nuri-p2p/pull/17)
@@ -24,6 +31,10 @@ Public matching and operation at scale remain unproven.
 | [5 · send](https://github.com/eminogrande/nuri-p2p/blob/1416eb23ce0a60ba5154ac3161a4c4091133ee7d/proofs/arkade-swap-40ec9ce180eb.json) | Alice → Bob | 330 sats | 0.162147 USDC |
 
 ## Quickstart
+
+**Joining as a solver with fresh keys?** Start with [Carol's setup](docs/stranger-guide.md#join-as-a-new-solver-on-an-existing-host)
+and [measured funding](docs/stranger-guide.md#fund-the-solver-and-publish-its-card).
+The following two-agent setup assumes the original checkout paths are free.
 
 Start with Node 22 on a fresh Linux host. These checks use test wallets and need no funds.
 

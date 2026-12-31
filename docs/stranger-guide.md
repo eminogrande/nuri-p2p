@@ -1,5 +1,9 @@
 # Ask for a quote or run a solver
 
+**Joining as a new solver?** Follow [Carol's path](#join-as-a-new-solver-on-an-existing-host)
+from empty wallets to a signed answer. For the two original roles, start
+with [installation](#install-both-checkouts).
+
 Alice wants to sell Arkade BTC for USDC on Base. Bob runs a solver that can answer her
 request for quote (RFQ). Pick **one** row for your machine. For a local two-agent rehearsal,
 set up both rows on one fresh host. The names select keys on your machine.
@@ -18,9 +22,222 @@ and local cards. A send preview needs spendable sats. The daemon can move funds,
 After setup, [start Bob's solver](#answer-a-request-as-bob) first. Then
 [ask as Alice](#request-a-quote-as-alice) or [test a solver card](#join-the-group).
 
+## Join as a new solver on an existing host
+
+Use this route for **Carol**, a third solver with her own files and no existing
+wallet. The solver can run on a fresh machine. The funded drill puts the
+three agents on one host and leaves Alice and Bob in their original directories.
+Use the [Linux prerequisites](#install-both-checkouts) plus `cmp` from diffutils.
+Check that ports 8897 and 7777 are free. The examples below use Bash.
+Start a clean shell first. Run the second block in that shell in every terminal.
+
+```bash
+env -i HOME=/root PATH=/usr/bin:/bin bash --noprofile --norc
+```
+
+```bash
+export NURI=/root/nuri-carol/nuri-p2p
+export ARKADE_SOLVER_DIR=/root/nuri-carol/arkade-solver
+export SOLVER_CONFIG="$NURI/swaps/solver-carol.config.json"
+umask 077
+set -eo pipefail
+```
+
+Use a new private directory. Stop if it already exists. The default clone uses
+main. For an unmerged candidate, set `NURI_SOURCE` to a trusted local checkout
+on that branch before cloning. Check both commit IDs. Expect pnpm 10.25.0,
+a working SQLite binding and zero failed or skipped tests after the build.
+Stop on any mismatch. The tests can take several minutes.
+
+```bash
+node --version
+mkdir -m 700 /root/nuri-carol
+git clone --no-local --single-branch "${NURI_SOURCE:-https://github.com/eminogrande/nuri-p2p.git}" "$NURI"
+cd "$NURI"
+git rev-parse HEAD
+npm ci --no-fund --no-audit
+sha256sum -c src/abi/erc20swap-v6.sha256
+git clone https://github.com/arkade-os/intent-solver.git "$ARKADE_SOLVER_DIR"
+cd "$ARKADE_SOLVER_DIR"
+git checkout --detach 59e87dc080f0d9209e68dc65925e2411ed829353
+git rev-parse HEAD
+pnpm --version
+pnpm install --frozen-lockfile --reporter=append-only | tail -n 8
+pnpm build | tail -n 6
+node -e "require('better-sqlite3')(':memory:').close()"
+cd "$NURI"
+node --test --test-concurrency=1 test/arkade-*.test.mjs test/evm-htlc.test.mjs | tail -n 9
+```
+
+Install and compare the current files, including the open request link.
+The solver only bids and settles. The installed requester scripts still use
+the original host's Alice and Bob paths. Never run one as Carol.
+
+```bash
+cd "$NURI"
+cp scripts/arkade-wallets.mjs "$ARKADE_SOLVER_DIR/nuri-arkade.mjs"
+cp scripts/arkade-client.mjs "$ARKADE_SOLVER_DIR/nuri-swap.mjs"
+cp scripts/arkade-receive.mjs "$ARKADE_SOLVER_DIR/nuri-receive.mjs"
+ln -s "$NURI/scripts/arkade-open-rfq.mjs" "$ARKADE_SOLVER_DIR/nuri-open-rfq.mjs"
+cmp scripts/arkade-wallets.mjs "$ARKADE_SOLVER_DIR/nuri-arkade.mjs"
+cmp scripts/arkade-client.mjs "$ARKADE_SOLVER_DIR/nuri-swap.mjs"
+cmp scripts/arkade-receive.mjs "$ARKADE_SOLVER_DIR/nuri-receive.mjs"
+test "$(readlink -f "$ARKADE_SOLVER_DIR/nuri-open-rfq.mjs")" = "$NURI/scripts/arkade-open-rfq.mjs"
+echo 'Three installed copies and open RFQ link OK'
+```
+
+### Give Carol separate wallets
+
+Create one solver config in the ignored `swaps/` directory. This is the only
+file holding Carol's two independently generated secrets. No Alice or Bob
+key file is needed. The example uses a public Base RPC, which can observe
+requests or rate-limit you. Require chain 8453, historical state, millisecond
+headers and the configured log range. Keep the 1,000 sat exposure limit.
+
+```bash
+cd "$NURI"
+mkdir -m 700 swaps
+node --input-type=module <<'JS'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { Wallet } from 'ethers'
+const config = JSON.parse(readFileSync('solver/base-bob.example.json'))
+config.name = 'nuri-carol'
+config.http = { host: '127.0.0.1', port: 8897 }
+config.storage.dir = process.cwd() + '/swaps/solver-data-carol'
+mkdirSync(config.storage.dir, { mode: 0o700 })
+config.rails.arkade.mnemonic = Wallet.createRandom().mnemonic.phrase
+const base = Wallet.createRandom()
+config.rails.evm.base.privateKey = base.privateKey
+config.rails.evm.base.rpcUrl = 'https://base-rpc.publicnode.com'
+writeFileSync(process.env.SOLVER_CONFIG, JSON.stringify(config, null, 2), { flag: 'wx', mode: 0o600 })
+console.log('Carol Base', base.address)
+JS
+stat -c '%a %n' swaps "$SOLVER_CONFIG"
+```
+
+Check for 700 on the directory and 600 on the file. Preserve them on any
+failure. With the daemon stopped, use the pin's own wallet and database to
+get the **Arkade** address and check both balances. Match the Base address
+above and expect zero balances on first run. Never print the config.
+If Esplora reports a WebSocket fallback, wait for the HTTP balance read.
+A missing or failed read tells you nothing about spendability. Use the same
+check after funding and after stopping the solver at the end of the drill.
+
+```bash
+cd "$NURI"
+node --experimental-eventsource --input-type=module <<'JS'
+import { Wallet, JsonRpcProvider, Contract, formatEther } from 'ethers'
+import { USDC, baseBlock } from './src/arkade-safety.mjs'
+const app = process.env.ARKADE_SOLVER_DIR + '/packages/solver-app/dist'
+const { loadConfig } = await import(app + '/config/load.js')
+const { createArkadeContext } = await import(app + '/index.js')
+const config = loadConfig()
+const base = config.configDocument.rails.evm.base
+const address = new Wallet(base.privateKey).address
+const rpc = new JsonRpcProvider(base.rpcUrl, 8453)
+if (await rpc.send('eth_chainId', []) !== '0x2105') throw Error('Wrong chain')
+await baseBlock(rpc)
+const usdc = new Contract(USDC, ['function balanceOf(address) view returns (uint256)'], rpc)
+console.log('Base', address, formatEther(await rpc.getBalance(address)), 'ETH', String(await usdc.balanceOf(address)), 'USDC units')
+const { wallet, close } = await createArkadeContext(config.arkade)
+console.log('Arkade', await wallet.getAddress(), 'available', (await wallet.getBalance()).available, 'sats')
+await close()
+process.exit(0)
+JS
+```
+
+Test the empty solver on its own loopback port. In a second terminal check
+for `ok: true` and `network: 'bitcoin'`, then stop this HTTP process with
+Ctrl-C before starting the relay process. Only one watcher may run for
+this wallet. Keep full daemon output private.
+The filters below show only expected startup and shutdown lines. If startup
+fails, inspect the error privately before proceeding.
+
+```bash
+cd "$ARKADE_SOLVER_DIR"
+node --experimental-eventsource packages/solver-app/dist/cli.js serve 2>&1 |
+  grep --line-buffered -E 'listening on 127.0.0.1:8897|stopped$'
+```
+
+```bash
+node -e "fetch('http://127.0.0.1:8897/healthz').then(r => r.json()).then(console.log)"
+```
+
+### Fund the solver and publish its card
+
+In [the two measured rounds](../proofs/roundtrip-open-carol-summary.json),
+Carol started with **700 sats, 175,000 USDC units and 0.000060 ETH**.
+These deposits worked at that price and fee level. Use a fresh quote and
+check the spendable coins and gas budget each time.
+
+| Asset | What Carol needed for these swaps |
+|---|---|
+| Arkade BTC | Carol paid 334 sats. The float model accepts an exact 334-sat coin or a single coin of at least 664 sats to leave 330 sats of change. Her 700-sat coin left 366 sats. The earlier claim added another 330 sats. |
+| Base USDC | The lock took 163,694 units. The driver's 2% cushion required 166,968 units at preflight. One USDC is 1,000,000 units. |
+| Base ETH | Approval, lock and claim cost 0.000001139745555459 ETH in total. Each signed transaction allowed up to 250,000 gas at 200,000,000 wei per gas, or 0.000050 ETH per call before data fees. |
+
+For these receipts, adding the first two fees to the last call's gas ceiling
+and L1 data fee gives an estimated starting requirement of **0.000050809976254787 ETH**.
+Lower deposits were not tested. Gas, pending transactions, price and coin
+selection can change the required balance. Do not size the gas deposit from
+the fees paid alone.
+
+Send only to the two verified addresses. Use the Arkade address for off-chain
+sats, and the same Base address for gas and [native Base USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses).
+Ask the funder for each transaction ID and repeat the balance check before
+serving. No one needs your private file. The [private host drill](roundtrip-run.md#third-solver-drill)
+covers funding from existing test wallets and running the requesters. Do not
+fund a public listener as a setup test.
+
+For a **public** card test only, the following publishes a signed v1 market
+to nos.lol. It shares the discovery key and market. Expect relay acceptance,
+a matching kind 38859 event on a new connection, two valid signatures and
+a proof under `proofs/card-*.json`. This does not start a listener on nos.lol.
+
+```bash
+cd "$NURI"
+NOSTR_RELAY=wss://nos.lol node scripts/publish-solver-card.mjs
+```
+
+### Answer on a private relay
+
+Start a loopback test relay in one terminal. Keep it running. For separate
+machines, use the same reachable private relay in each terminal instead.
+See [open requests](open-rfq.md#answer-and-advertise) for relay requirements.
+
+```bash
+cd "$NURI"
+node --input-type=module -e "import {startLocalRelay} from './test/helpers/local-relay.mjs'; console.log((await startLocalRelay({port:7777})).url)"
+```
+
+In another terminal with the same clean setup, run the bidder. Check both
+startup lines. This process handles open bids, directed quotes and settlement
+automatically. Never run HTTP for this wallet at the same time.
+
+```bash
+cd "$NURI"
+export NOSTR_RELAY=ws://127.0.0.1:7777
+node --experimental-eventsource scripts/arkade-answer.mjs 2>&1 |
+  grep --line-buffered -E 'relay ingress open|open-RFQ bidding on|stopped$'
+```
+
+In a third terminal try a wallet-free request. Expect a signed kind 24859
+bid for this kind 24860 request, `ok: true`, and the same public key as
+on the card. This preview cannot fund a swap.
+
+```bash
+cd "$NURI"
+export NOSTR_RELAY=ws://127.0.0.1:7777
+SATS=330 node scripts/arkade-open-rfq.mjs
+```
+
+For Alice and Bob on this host follow the [third solver drill](roundtrip-run.md#third-solver-drill).
+For another requester see [selecting and funding a bid](open-rfq.md#request-and-select).
+Stop here for a solver-only install. The remaining instructions set up the other roles.
+
 ## Install both checkouts
 
-Use a fresh, isolated Linux environment with Bash, Git, GNU coreutils, Node 22 (at least
+Use a fresh, isolated Linux environment with Bash, Git, GNU coreutils, grep, Node 22 (at least
 22.6), npm and pnpm 10.25.0. If needed, use Node 22's `corepack enable pnpm` before the
 pnpm step. The solver pins its package manager. Native SQLite builds may need Python 3,
 make and a C++ compiler. Keep the clock synchronized.
@@ -48,7 +265,13 @@ pnpm build
 node -e "require('better-sqlite3')(':memory:').close()"
 ```
 
-Check the exact commit, successful build and SQLite exit status before continuing.
+Check the exact commit, successful build and SQLite exit status. Repeat the
+focused tests now that the solver is built. Require zero skips and failures.
+
+```bash
+cd /root/nuri-p2p
+node --test --test-concurrency=1 test/arkade-*.test.mjs test/evm-htlc.test.mjs
+```
 
 ## Install the three copies
 

@@ -1,0 +1,100 @@
+{
+  "what": "N1b: a signed version-1 kind-38859 solver card carrying the Base USDC market, published to the configured relay and validated on a fresh read-back",
+  "at": "2026-12-31T22:47:18.053Z",
+  "relay": "wss://nos.lol",
+  "event": {
+    "id": "78031c4ced925e0a15b5ebcf6be897c282ece2a1e0ab117e867221a7d9125db7",
+    "kind": 38859,
+    "pubkey": "a974d5a63cee37cfa701b70f395e99c3fcf15c4ca805a90ac50eccfe55f58d50",
+    "created_at": 1798757237,
+    "tags": [
+      [
+        "d",
+        "bitcoin"
+      ]
+    ],
+    "sig": "2ba3a263049673346ebbf21730baa9c8430d9cdb4c7aff188f02a4663e8c9420eca9e3314d808eed6ae6223271136dec1411d4ee4f416f98ad9fb1fa649d3b9e"
+  },
+  "relayAccepted": true,
+  "relayOkMessage": "",
+  "signatureStatus": {
+    "nip01Event": "valid",
+    "cardBip340": "valid",
+    "discoveryKeyMatchesUpstreamDeriveNostrIdentity": true
+  },
+  "cardName": "nuri-carol",
+  "cardVersion": 1,
+  "cardSha256": "35b22b7191d4a0749071a569a96f8c9dd8a69370bc6b15b8e3ce58f7345da1bb",
+  "network": "bitcoin",
+  "markets": [
+    {
+      "base_asset": "arkade:bitcoin/slip44:0",
+      "quote_asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "min_base_amount": "330",
+      "max_base_amount": "500",
+      "min_quote_amount": "10000",
+      "max_quote_amount": "300000",
+      "fee_bps": 0,
+      "price_feed": "https://api.coinbase.com/v2/prices/BTC-USD/spot"
+    }
+  ],
+  "checks": {
+    "nip01EventSignatureValid": true,
+    "eventAuthorIsDiscoveryPubkey": true,
+    "readBackEventIdMatchesPublished": true,
+    "kindIs38859": true,
+    "dTagIsNetwork": true,
+    "cardVersionIs1": true,
+    "cardDiscoveryPubkeyMatchesAuthor": true,
+    "cardBip340SignatureValid": true,
+    "cardDigestMatches": true,
+    "canonicalContentMatches": true,
+    "marketIsArkadeBtcToBaseUsdc": true
+  },
+  "card": {
+    "version": 1,
+    "name": "nuri-carol",
+    "discovery_pubkey": "a974d5a63cee37cfa701b70f395e99c3fcf15c4ca805a90ac50eccfe55f58d50",
+    "transports": {
+      "nostr": {
+        "relays": [
+          "wss://nos.lol"
+        ]
+      }
+    },
+    "markets": [
+      {
+        "base_asset": {
+          "id": "arkade:bitcoin/slip44:0",
+          "name": "Bitcoin",
+          "ticker": "BTC",
+          "decimals": 8
+        },
+        "quote_asset": {
+          "id": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "name": "USDC",
+          "ticker": "USDC",
+          "decimals": 6
+        },
+        "fee_bps": 0,
+        "price_feed": "https://api.coinbase.com/v2/prices/BTC-USD/spot",
+        "price_feed_schema": {
+          "type": "json",
+          "price_path": "/data/amount"
+        },
+        "price_decimals": 2,
+        "min_base_amount": "330",
+        "max_base_amount": "500",
+        "min_quote_amount": "10000",
+        "max_quote_amount": "300000"
+      }
+    ],
+    "sig": "a13f05c7c23cc094f724f78d4a20c66aaf92c5aacf2e78e5abe9628f3f702c395e1ca6ad83d93bc13c4f88f800dbf146afa9ebf267673d7ea6c259544a8f0413"
+  },
+  "source": {
+    "script": "scripts/publish-solver-card.mjs",
+    "builder": "intent-solver@59e87dc packages/solver-core/src/core/registryCard.ts (built output imported, unmodified)",
+    "config": "/root/nuri-carol/nuri-p2p/swaps/solver-carol.config.json"
+  },
+  "note": "Read back from this relay on a fresh connection. This does not establish availability on any other relay."
+}

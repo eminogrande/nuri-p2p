@@ -1,6 +1,8 @@
-# Two-agent runbook for Arkade BTC ↔ Base USDC
+# Arkade BTC ↔ Base USDC runbook
 
 For signed bids and the two-agent `--open` test, see [open requests](open-rfq.md).
+For a fresh solver, follow [Carol's setup](stranger-guide.md#join-as-a-new-solver-on-an-existing-host)
+and the [third solver drill](#third-solver-drill).
 The HTTP examples below have different defaults for minimums and receive consent.
 
 ## Mainnet evidence
@@ -28,6 +30,178 @@ still need an operator for refunds.
 
 Keep live tests small and private. Public matching, operation at scale, Arkade refunds
 and independent Bitcoin finality on the Arkade leg remain unverified.
+
+## Third solver drill
+
+Use the [Carol setup](stranger-guide.md#join-as-a-new-solver-on-an-existing-host)
+through the HTTP health check first. These steps are for the existing private
+Alice and Bob host. A friend only needs to provide public receiving addresses.
+Keep the original files in place. Use a clean operator terminal with the
+paths from the setup. Keep it open for the commands below. Check the original
+wiring and balances before moving any funds. Require the modules imported
+by the installed clients to match the tested checkout.
+
+```bash
+cd "$NURI"
+for file in arkade-safety arkade-quote arkade-rfq-nostr fill
+do
+  cmp "src/$file.mjs" "/root/nuri-p2p/src/$file.mjs"
+done
+echo 'Requester safety, quote, Nostr and transaction modules match'
+ROUNDS=0 node scripts/arkade-float-plan.mjs
+```
+
+<details>
+<summary>Host operator only · one-time, real dust transfers</summary>
+
+This example uses Alice's Arkade wallet and Bob's Base wallet. Confirm their
+addresses, coin selection, spendable change, gas and remaining balances first.
+With Carol's HTTP service stopped, check the two addresses against the fresh
+wallet output. Never substitute a public example address. On any failure
+stop, check receipts and balances and reconcile before doing anything else.
+
+```bash
+read -r -p 'Verified Carol Base address: ' CAROL_BASE
+read -r -p 'Verified Carol Arkade address: ' CAROL_ARK
+export CAROL_BASE CAROL_ARK
+cd "$NURI"
+node --input-type=module <<'JS'
+import { JsonRpcProvider } from 'ethers'
+import { readFileSync } from 'node:fs'
+const cfg = JSON.parse(readFileSync('/root/nuri-p2p/swaps/solver-bob.config.json'))
+try {
+  const rpc = new JsonRpcProvider(cfg.rails.evm.base.rpcUrl, 8453)
+  console.log('Base gas policy', await rpc.getFeeData())
+} catch { process.exitCode = 1 }
+JS
+```
+
+**Sends 0.000060 ETH and 175,000 USDC units on Base.** This is a one-time
+bootstrap for empty wallets. Check the fee data first.
+
+```bash
+cd "$NURI"
+node --input-type=module <<'JS'
+import { readFileSync } from 'node:fs'
+import { JsonRpcProvider, Wallet, Contract, parseEther } from 'ethers'
+import { USDC, readNonce } from './src/arkade-safety.mjs'
+const read = path => JSON.parse(readFileSync(path))
+const { rpcUrl } = read('/root/nuri-p2p/swaps/solver-bob.config.json').rails.evm.base
+const rpc = new JsonRpcProvider(rpcUrl, 8453, { batchMaxCount: 1, cacheTimeout: -1 })
+try {
+  const bob = new Wallet(read('/root/nuri-p2p/swaps/keys.json').TAKER_EVM_KEY, rpc)
+  const to = process.env.CAROL_BASE
+  if (bob.address !== read('scripts/arkade-agents.json').agents.bob.evmAddress ||
+      to !== new Wallet(read(process.env.SOLVER_CONFIG).rails.evm.base.privateKey).address ||
+      await rpc.send('eth_chainId', []) !== '0x2105' || await rpc.getCode(to) !== '0x') throw Error()
+  const token = new Contract(USDC, ['function transfer(address,uint256) returns (bool)',
+    'function balanceOf(address) view returns (uint256)', 'function decimals() view returns (uint8)'], bob)
+  const gas = parseEther('0.00006')
+  const units = 175000n
+  if (await token.decimals() !== 6n || await rpc.getBalance(to) || await token.balanceOf(to) ||
+      await rpc.getBalance(bob.address) < 2n * gas || await token.balanceOf(bob.address) < 2n * units ||
+      !await token.transfer.staticCall(to, units)) throw Error()
+  for (const [label, tx] of [['ETH gas', { to, value: gas }], ['USDC inventory', await token.transfer.populateTransaction(to, units)]]) {
+    const nonce = await readNonce(rpc, bob.address, 'pending')
+    if (nonce !== await readNonce(rpc, bob.address, 'latest')) throw Error()
+    const gasLimit = (await bob.estimateGas(tx)) * 12n / 10n
+    const { maxFeePerGas, maxPriorityFeePerGas } = await rpc.getFeeData()
+    if (gasLimit > 100000n || !maxFeePerGas || maxFeePerGas > 200000000n) throw Error()
+    const sent = await bob.sendTransaction({ ...tx, nonce, chainId: 8453, gasLimit, maxFeePerGas, maxPriorityFeePerGas })
+    console.log(label, sent.hash)
+    const receipt = await sent.wait(1, 60000)
+    if (receipt.status !== 1) throw Error()
+    console.log('confirmed', receipt.blockNumber, 'execution fee wei', String(receipt.fee))
+  }
+  if (await rpc.getBalance(to) !== gas || await token.balanceOf(to) !== units) throw Error()
+  console.log('Verified', to, String(gas), 'wei and', String(units), 'USDC units')
+} catch { console.error('Stop and reconcile transfers privately before any retry'); process.exitCode = 1 }
+JS
+```
+
+**Sends 700 sats on Arkade.** Use the Arkade address from the balance check.
+Keep the transaction IDs, then repeat Carol's balance check and confirm all
+three amounts before starting the relay.
+
+```bash
+cd "$ARKADE_SOLVER_DIR"
+node --experimental-eventsource nuri-arkade.mjs send client "${CAROL_ARK:?verify the Arkade address first}" 700 2>&1 |
+  grep -E '^client (balance|address|boarding) |^sent [0-9]+ sats to ark1[a-z0-9]+ -> [a-f0-9]{64}$|^Esplora websocket unavailable'
+```
+
+Require the `sent` line and a matching new balance. An interruption or a
+missing line can still mean the payment went through.
+
+</details>
+
+After [publishing and starting Carol](stranger-guide.md#fund-the-solver-and-publish-its-card)
+add her config path and public address to **local** wiring for the evidence
+driver. It uses existing requester keys and notes at `/root/nuri-p2p/swaps`,
+the fresh solver build and Carol's own storage. This command assumes the
+two original addresses in the checked-in wiring. Keep all three daemons'
+databases separate. The driver requires a distinct explicit `solver` in
+a group of three, pins its discovery key and checks its own solver row.
+The two-agent default is unchanged.
+
+```bash
+cd "$NURI"
+node --input-type=module <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { Wallet } from 'ethers'
+const wiring = JSON.parse(readFileSync('scripts/arkade-agents.json'))
+const cfg = JSON.parse(readFileSync(process.env.SOLVER_CONFIG))
+wiring.solverDir = process.env.ARKADE_SOLVER_DIR
+wiring.agents.carol = {
+  arkadeIdentity: 'carol',
+  evmAddress: new Wallet(cfg.rails.evm.base.privateKey).address,
+  solverStorage: cfg.storage.dir,
+  solverUrl: 'http://127.0.0.1:8897',
+  solverConfig: process.env.SOLVER_CONFIG,
+}
+writeFileSync('swaps/peers.json', JSON.stringify(wiring, null, 2), { flag: 'wx', mode: 0o600 })
+console.log('Round peers', Object.keys(wiring.agents))
+JS
+```
+
+Use one step at a time. `ROUNDS` is the **last step number**. The preflight
+must show Carol as solver and no failure. Inspect actual balances and
+outstanding exposure before each live invocation. Rerunning opens a new
+auction. Stop on any refusal or incomplete evidence. Never retry a funded
+step or attempt a refund automatically.
+
+```bash
+cd "$NURI"
+export NOSTR_RELAY=ws://127.0.0.1:7777
+export AGENTS_FILE="$NURI/swaps/peers.json"
+export PLAN_JSON='[{"dir":"send","client":"alice","solver":"carol"},{"dir":"receive","client":"bob","solver":"carol"}]'
+unset SOLVER_CONFIG QUOTE_ONLY SOLVER_NOSTR_PUBKEY
+START_ROUND=1 ROUNDS=1 DRY_RUN=1 node scripts/arkade-roundtrip.mjs --open
+```
+
+**Live Alice send** after a clean preflight in that terminal.
+
+```bash
+START_ROUND=1 ROUNDS=1 node scripts/arkade-roundtrip.mjs --open --fund
+```
+
+Require both legs claimed and a cleared lock. Only continue if Bob accepts
+Arkade spendability and age without independent Bitcoin depth.
+
+```bash
+export NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1
+START_ROUND=2 ROUNDS=2 DRY_RUN=1 node scripts/arkade-roundtrip.mjs --open
+```
+
+**Live Bob receive** after a clean second preflight in that terminal.
+
+```bash
+START_ROUND=2 ROUNDS=2 node scripts/arkade-roundtrip.mjs --open --fund
+```
+
+Check the [open proof requirements](open-rfq.md#two-agent-evidence) for
+both steps. Stop the bidder and private relay with Ctrl-C after all swaps
+are reconciled. Use a fresh terminal with the original Carol variables for
+the final balance check. The HTTP rounds below use **two** agents only.
 
 ## Install and verify
 

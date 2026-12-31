@@ -111,6 +111,23 @@ age, without independent Bitcoin L1 depth.
    The first lock may still require [recovery](roundtrip-run.md). Keep the private
    note. Never infer a refund or claim from a timeout or from a cleared mapping alone.
 
+## Third solver evidence
+
+On 2026-12-31 Carol joined with fresh keys and the example 1,000 sat cap.
+She was the only bidder on a loopback relay. Each requester verified her
+signed bid and pinned her discovery key for the directed close. Both Base
+locks cleared by claim. Her [signed card](../proofs/card-35b22b7191d4a0749071a569a96f8c9dd8a69370bc6b15b8e3ce58f7345da1bb.json)
+was published and read back separately on nos.lol.
+
+| Requester | Paid | Received | Evidence |
+|---|---|---|---|
+| Alice | 330 sats | 163,694 USDC units | [Round](../proofs/roundtrip-open-1798757287371-1-alice.json) · [Swap](../proofs/arkade-swap-49681cc5eec6.json) |
+| Bob | 166,131 USDC units | 334 sats | [Round](../proofs/roundtrip-open-1798757383697-2-bob.json) · [Swap](../proofs/arkade-receive-5f1038c51340.json) |
+
+The [run record](../proofs/roundtrip-open-carol-summary.json) includes
+funding IDs, approvals, fees and final balances. See [Carol's setup](stranger-guide.md#join-as-a-new-solver-on-an-existing-host)
+and the [private host drill](roundtrip-run.md#third-solver-drill) for the commands.
+
 ## Two-agent evidence
 
 The [2026-12-31 run record](../proofs/roundtrip-open-summary.json) includes the
