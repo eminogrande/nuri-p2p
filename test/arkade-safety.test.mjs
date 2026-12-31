@@ -7,7 +7,8 @@ import { JsonRpcProvider, MaxUint256, ZeroAddress, ZeroHash, keccak256, sha256, 
 import { swapKey, swapKeyV3, swapValues } from "../src/evm-htlc.mjs";
 import {
   V6, USDC, baseBlock, checkCovenantInputs, checkSwap, checkWindows, locked, lockTerms, observationPolicy,
-  observePayout, payoutFromPage, provenLock, readNonce, safeMessage, saveNote, swap, units, verifyDeployment,
+  arkadeFinalityPolicy, observePayout, payoutFromPage, provenLock, readArkadeFinality, readNonce,
+  safeMessage, saveNote, swap, units, verifyDeployment,
 } from "../src/arkade-safety.mjs";
 
 // Unit tests use an explicit minimum. The CLI suite uses synthetic solver configs.
@@ -381,7 +382,7 @@ test("depth and age require both historical and current state, including on resu
 const payout = {
   outpoint: { txid: "cc".repeat(32), vout: 7 }, amount: "350", createdAt: String(now),
   expiresAt: String(now + 999), script: receive.pkScript, isSpent: false, isSwept: false,
-  isUnrolled: false, spentBy: "", isPreconfirmed: true, commitmentTxids: [],
+  isUnrolled: false, spentBy: "", isPreconfirmed: true, depth: 7, commitmentTxids: ["aa".repeat(32)],
 };
 const page = { current: 1, total: 1, next: 1 };
 const empty = { current: 1, total: 0, next: 0 };
@@ -392,7 +393,8 @@ test("raw indexer pages must prove a complete empty result or one canonical unsp
   assert.equal(checked(response()), null);
   assert.equal(checked({ page: { ...empty, current: 0 }, vtxos: [] }), null);
   assert.deepEqual(checked(response(payout)), { ...payout.outpoint, value: 350,
-    createdAt: new Date(nowMs), expiresAt: now + 999 });
+    createdAt: new Date(nowMs), expiresAt: now + 999, isPreconfirmed: true,
+    arkadeChainDepth: 7, commitmentTxids: payout.commitmentTxids });
   for (const meta of [undefined, {}, { ...page, next: 0 }, { ...page, next: 2 }, { ...page, current: 2 },
     { ...page, total: 2 }, { ...page, total: 2, next: 0 }, { ...page, total: 2, next: 2 }, { ...page, total: "1" }]) {
     for (const vtxos of [[], [payout]]) assert.throws(() => checked({ page: meta, vtxos }), /page/);
@@ -411,6 +413,9 @@ test("raw indexer pages must prove a complete empty result or one canonical unsp
     { isSwept: true }, { isSwept: undefined }, { isUnrolled: true }, { isUnrolled: undefined }, { spentBy: ref },
     { settledBy: ref }, { arkTxid: ref }, { arkTxId: ref }, { assets: {} }, { assets: [{}] },
     { createdAt: undefined }, { createdAt: "" }, { expiresAt: null }, { commitmentTxids: undefined },
+    { commitmentTxids: [] }, { isPreconfirmed: undefined }, { isPreconfirmed: "false" }, { isPreconfirmed: false },
+    { depth: undefined }, { depth: "7" }, { depth: 0 }, { depth: -1 }, { depth: 2 ** 32 },
+    { depth: 0, isPreconfirmed: false, commitmentTxids: [ref, ref] },
   ]) assert.throws(() => checked(response({ ...payout, ...change })), /unusable/);
 });
 
@@ -424,6 +429,8 @@ test("receive requires the same exact spendable outpoint across the whole observ
   assert.ok(!again({}, { ...next, timestamp: now + 29, timestampMs: nowMs + 29000 }).ready);
   assert.ok(!again({ outpoint: { ...payout.outpoint, vout: 8 } }).ready);
   assert.ok(!again({ outpoint: { ...payout.outpoint, txid: "dd".repeat(32) } }).ready);
+  assert.ok(!again({ commitmentTxids: ["bb".repeat(32)] }).ready);
+  assert.ok(!again({ depth: 0, isPreconfirmed: false }).ready);
   const recent = response({ ...payout, createdAt: String(now + 1) });
   assert.ok(!observePayout(recent, receive, next, observePayout(recent, receive, tip)).ready);
   const old = response({ ...payout, createdAt: String(now - 100) });
@@ -431,6 +438,65 @@ test("receive requires the same exact spendable outpoint across the whole observ
   assert.equal(observePayout(response(), receive, next, first), null);
   assert.throws(() => again({ expiresAt: String(now + 60) }), /expiry/);
   assert.throws(() => again({ arkTxid: "ff".repeat(32) }), /unusable/);
+});
+
+test("the Arkade Bitcoin minimum must be explicit, positive and cannot be overridden by a waiver", () => {
+  const waiver = { NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE: "1" };
+  const minimum = n => ({ NURI_MIN_ARKADE_BTC_CONFIRMATIONS: n });
+  assert.throws(() => arkadeFinalityPolicy({}), /waive Bitcoin settlement/);
+  for (const n of ["", "0", "01", " 1", "1.0", "1e2", "-1", "9007199254740992"])
+    assert.throws(() => arkadeFinalityPolicy(minimum(n)), /invalid NURI_MIN/);
+  assert.throws(() => arkadeFinalityPolicy({ ...waiver, ...minimum("2") }), /either/);
+  assert.deepEqual(arkadeFinalityPolicy(minimum("3")), { minBitcoinConfirmations: 3, allowPreconfirmed: false });
+  assert.equal(arkadeFinalityPolicy(waiver).allowPreconfirmed, true);
+});
+
+test("replay the hosted batch leaf and reject partial, unrelated, offchain or noncanonical evidence", async t => {
+  const { responses, batchLeafControl: control } = JSON.parse(readFileSync("proofs/arkade-finality-de675ba3f6c8.json"));
+  const leaf = responses.find(r => r.body.vtxos?.[0]?.outpoint.txid === control.txid).body.vtxos[0];
+  // Both historical rows are spent. Replay only the settlement lookup here.
+  const output = { ...leaf.outpoint, expiresAt: Number(leaf.expiresAt), commitmentTxids: leaf.commitmentTxids,
+    isPreconfirmed: leaf.isPreconfirmed, arkadeChainDepth: leaf.depth };
+  const wallet = { indexerProvider: { serverUrl: "https://arkade.computer" },
+    onchainProvider: { baseUrl: "https://mempool.arkade.sh/api" } };
+  const policy = arkadeFinalityPolicy({ NURI_MIN_ARKADE_BTC_CONFIRMATIONS: "1" });
+  const read = () => readArkadeFinality(output, policy, wallet);
+  const recorded = new Map(responses.map(r => [r.url, r.body]));
+  const branch = responses.find(r => r.url.endsWith("/chain"));
+  const status = responses.find(r => r.url.endsWith(control.commitmentTxid + "/status"));
+  let override;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    assert.equal(opts.redirect, "error");
+    assert.equal(opts.cache, "no-store");
+    if (override?.url === url.href) return override.response;
+    const body = recorded.get(url.href);
+    assert.ok(body);
+    return typeof body === "string" ? new Response(body) : Response.json(body);
+  });
+  assert.deepEqual(await read(), control);
+  for (const mutate of [
+    b => { b.nextPageToken = "more"; }, b => { b.chain[0].txid = "bb".repeat(32); },
+    b => { b.chain[1].txid = "bb".repeat(32); }, b => { b.chain[0].spends = []; },
+    b => { b.chain[0].type = "INDEXER_CHAINED_TX_TYPE_ARK"; }, b => { b.chain.pop(); },
+  ]) {
+    const copy = structuredClone(branch.body);
+    mutate(copy);
+    override = { url: branch.url, response: Response.json(copy) };
+    await assert.rejects(read, /batch branch/);
+  }
+  for (const response of [
+    Response.json(status.body, { status: 206 }), Response.json(status.body, { headers: { "content-range": "bytes 0-5/10" } }),
+    Response.json({ confirmed: true }), Response.json({ ...status.body, confirmed: "true" }),
+    Response.json({ ...status.body, block_hash: "aa".repeat(32) }),
+    new Response(JSON.stringify(status.body).replace(String(control.blockHeight), "982310.99999999999")),
+  ]) {
+    override = { url: status.url, response };
+    await assert.rejects(read, /incomplete|commitment|integer/);
+  }
+  for (const tip of ["0", "982310", "982532.0", '"982532"', "4294967296", "9007199254740992"]) {
+    override = { url: "https://mempool.arkade.sh/api/blocks/tip/height", response: new Response(tip) };
+    await assert.rejects(read, /inconsistent|integer/);
+  }
 });
 
 test("notes replace atomically at 0600 without stale temp files, provider errors stay private", t => {

@@ -287,6 +287,22 @@ export function observedSince(first, tip, note) {
 const txidValid = id => typeof id === "string" && /^[0-9a-f]{64}$/.test(id) && !/^0+$/.test(id);
 const unixSeconds = value => typeof value === "string" && /^[1-9][0-9]{0,9}$/.test(value);
 
+// The pinned solver sends offchain. Never start a Base lock by silently
+// choosing either a waiver or a Bitcoin target that solver cannot meet.
+export function arkadeFinalityPolicy(env) {
+  const minimum = env.NURI_MIN_ARKADE_BTC_CONFIRMATIONS;
+  const waiver = env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE;
+  if (minimum !== undefined) {
+    if (waiver !== undefined) refuse("choose either a Bitcoin confirmation minimum or the Arkade waiver");
+    if (typeof minimum !== "string" || !/^[1-9][0-9]*$/.test(minimum) || !Number.isSafeInteger(Number(minimum)))
+      refuse("invalid NURI_MIN_ARKADE_BTC_CONFIRMATIONS");
+    return { minBitcoinConfirmations: Number(minimum), allowPreconfirmed: false };
+  }
+  if (waiver !== "1")
+    refuse("configure NURI_MIN_ARKADE_BTC_CONFIRMATIONS or choose the waiver. A preconfirmed payout requires NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1 to waive Bitcoin settlement and confirmations");
+  return { minBitcoinConfirmations: 1, allowPreconfirmed: true };
+}
+
 // Inspect the wire JSON before SDK pagination and Number(amount) can lose
 // evidence. We request two rows and accept at most one. On its last page
 // arkd's pageRespFor sets next = total (0 for empty, 1 for a single page).
@@ -305,11 +321,14 @@ export function payoutFromPage(reply, note) {
       coin.isSpent !== false || coin.isSwept !== false || coin.isUnrolled !== false ||
       typeof coin.isPreconfirmed !== "boolean" || (coin.spentBy !== "" && coin.spentBy !== null) ||
       [coin.settledBy, coin.arkTxid, coin.arkTxId].some(id => id !== undefined && id !== "") ||
-      !Array.isArray(coin.commitmentTxids) || !coin.commitmentTxids.every(txidValid) ||
+      !Array.isArray(coin.commitmentTxids) || !coin.commitmentTxids.length || !coin.commitmentTxids.every(txidValid) ||
+      !Number.isSafeInteger(coin.depth) || coin.depth < 0 || coin.depth > 0xffffffff ||
+      coin.isPreconfirmed !== (coin.depth > 0) || (!coin.isPreconfirmed && coin.commitmentTxids.length !== 1) ||
       (coin.assets !== undefined && (!Array.isArray(coin.assets) || coin.assets.length)) ||
       !unixSeconds(coin.createdAt) || !unixSeconds(coin.expiresAt))
     refuse("ambiguous or unusable Arkade payout");
-  return { txid, vout, value, createdAt: new Date(Number(coin.createdAt) * 1000), expiresAt: Number(coin.expiresAt) };
+  return { txid, vout, value, createdAt: new Date(Number(coin.createdAt) * 1000), expiresAt: Number(coin.expiresAt),
+    isPreconfirmed: coin.isPreconfirmed, arkadeChainDepth: coin.depth, commitmentTxids: coin.commitmentTxids };
 }
 
 export function observePayout(reply, note, tip, previous) {
@@ -317,8 +336,73 @@ export function observePayout(reply, note, tip, previous) {
   if (!output) return null;
   if (output.expiresAt * 1000 <= tip.timestampMs + 300_000) refuse("unusable Arkade payout expiry");
   const created = output.createdAt.getTime();
-  const id = [output.txid, output.vout, created].join("-");
+  const id = [output.txid, output.vout, created, output.expiresAt, output.isPreconfirmed,
+    output.arkadeChainDepth, ...output.commitmentTxids].join("-");
   const first = previous?.id === id ? previous.first : tip;
   const ready = observedSince(first, tip, note) && tip.timestampMs - created >= observationPolicy(note).age * 1000;
   return { id, first, ready, output };
+}
+
+async function finalityRead(base, path) {
+  const url = new URL(base);
+  if (url.protocol !== "https:") refuse("expected HTTPS for Arkade finality");
+  url.pathname = url.pathname.replace(/\/+$/, "") + path;
+  const reply = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) });
+  if (reply.status !== 200 || reply.headers.has("content-range")) refuse("incomplete Arkade finality response");
+  return reply.text();
+}
+
+// arkd v0.9.29 /chain for a batch leaf is a single branch, leaf first.
+// An ARK or CHECKPOINT hop would attribute an ancestor's blocks to a later send.
+function checkBatchBranch(reply, output, commitment) {
+  const { chain, page, nextPageToken } = reply ?? {};
+  if (page !== null || nextPageToken !== "" || !Array.isArray(chain) || chain.length < 2 ||
+      chain[0]?.txid !== output.txid || chain.at(-1)?.txid !== commitment)
+    refuse("missing or incomplete Arkade batch branch");
+  const seen = new Set();
+  for (const [i, node] of chain.entries()) {
+    const root = i === chain.length - 1;
+    if (!txidValid(node?.txid) || seen.has(node.txid) || node.expiresAt !== String(output.expiresAt) ||
+        node.type !== (root ? "INDEXER_CHAINED_TX_TYPE_COMMITMENT" : "INDEXER_CHAINED_TX_TYPE_TREE") ||
+        !Array.isArray(node.spends) || node.spends.length !== (root ? 0 : 1) ||
+        (!root && node.spends[0] !== chain[i + 1]?.txid))
+      refuse("invalid Arkade batch branch");
+    seen.add(node.txid);
+  }
+}
+
+// Only call with the single validated payout. Null means the batch still
+// needs blocks. Missing data, contradictions and HTTP failures stop the run.
+export async function readArkadeFinality(output, policy, wallet) {
+  const { txid, vout, isPreconfirmed, arkadeChainDepth, commitmentTxids } = output;
+  const { minBitcoinConfirmations, allowPreconfirmed } = policy;
+  const evidence = { txid, vout, isPreconfirmed, arkadeChainDepth };
+  if (isPreconfirmed === true) {
+    if (allowPreconfirmed !== true) refuse("preconfirmed Arkade payout has no Bitcoin settlement, retain the note");
+    return { ...evidence, waived: true, bitcoinConfirmations: null };
+  }
+  if (isPreconfirmed !== false || arkadeChainDepth !== 0 || commitmentTxids.length !== 1 ||
+      !Number.isSafeInteger(minBitcoinConfirmations) || minBitcoinConfirmations < 1)
+    refuse("unproven Arkade settlement");
+  const [commitmentTxid] = commitmentTxids;
+  const branch = await finalityRead(wallet.indexerProvider.serverUrl, `/v1/indexer/vtxo/${txid}/${vout}/chain`);
+  checkBatchBranch(parseArkadeJson(branch), output, commitmentTxid);
+
+  const esplora = wallet.onchainProvider.baseUrl;
+  const status = parseArkadeJson(await finalityRead(esplora, `/tx/${commitmentTxid}/status`));
+  if (status?.confirmed === false && status.block_height === undefined && status.block_hash === undefined) return null;
+  const { block_height: blockHeight, block_hash: blockHash } = status ?? {};
+  if (status?.confirmed !== true || !Number.isSafeInteger(blockHeight) || blockHeight < 1 ||
+      blockHeight > 0xffffffff || !txidValid(blockHash))
+    refuse("invalid Bitcoin commitment status");
+  const [tip, canonical] = await Promise.all([
+    finalityRead(esplora, "/blocks/tip/height"), finalityRead(esplora, `/block-height/${blockHeight}`),
+  ]);
+  const tipHeight = parseArkadeJson(tip);
+  if (!Number.isSafeInteger(tipHeight) || tipHeight < blockHeight || tipHeight > 0xffffffff || canonical !== blockHash)
+    refuse("inconsistent Bitcoin commitment block");
+  const bitcoinConfirmations = tipHeight - blockHeight + 1;
+  if (bitcoinConfirmations < minBitcoinConfirmations) return null;
+  return { ...evidence, waived: false, commitmentTxid, blockHeight, blockHash, tipHeight,
+    bitcoinConfirmations, minBitcoinConfirmations };
 }

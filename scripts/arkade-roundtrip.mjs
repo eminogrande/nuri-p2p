@@ -40,7 +40,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { ethers } from 'ethers'
 import { project, roundPeer } from './arkade-float-model.mjs'
-import { locked, swap, USDC, V6 } from '../src/arkade-safety.mjs'
+import { arkadeFinalityPolicy, locked, safeMessage, swap, USDC, V6 } from '../src/arkade-safety.mjs'
 import { relayUrl } from '../src/arkade-open-rfq.mjs'
 
 // The evidence harness pins the expected peer after broadcasting.
@@ -339,14 +339,14 @@ const main = async () => {
 
     // ---- preflight: nothing is signed or sent before this passes -------
     let openEnv
+    if (dir === 'receive') {
+      try { record.arkadePolicy = arkadeFinalityPolicy(process.env) }
+      catch (error) { await stopRound(safeMessage(error)); break }
+    }
     if (OPEN) {
       if (!['send', 'receive'].includes(dir) ||
           wiring.contract.erc20swapV6 !== V6 || wiring.contract.usdc.toLowerCase() !== USDC) {
         await stopRound('invalid open plan or contract')
-        break
-      }
-      if (dir === 'receive' && process.env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE !== '1') {
-        await stopRound('receive needs NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1')
         break
       }
       try { openEnv = await openSettings(clientName, solverName, dir) }
@@ -402,8 +402,7 @@ const main = async () => {
     const floor = (v) => Math.floor(v * (1 - Number(process.env.NURI_MIN_TOLERANCE_BPS ?? '100') / 10000))
     const env = dir === 'send'
       ? { NURI_MIN_USDC_UNITS: String(floor(expectedUnits)) }
-      : { NURI_MIN_SATS: String(floor(expectedCovenantSats)),
-          NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE: OPEN ? process.env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE : '1' }
+      : { NURI_MIN_SATS: String(floor(expectedCovenantSats)) }
     if (OPEN) {
       const field = dir === 'send' ? 'NURI_MIN_USDC_UNITS' : 'NURI_MIN_SATS'
       env[field] = process.env[field] ?? env[field]
@@ -515,6 +514,7 @@ const main = async () => {
     record.sats = dir === 'send' ? base.amountSats : base.sats
     record.usdcUnits = dir === 'send' ? base.amountTokenUnits : base.evmAmount
     record.swapProof = newProofs[0]
+    if (dir === 'receive') record.arkadeFinality = base.arkadeFinality
     record.solverEvidence = solverRow(solverName, dir, base.paymentHash)
     // The client can observe the spend just before the solver records it.
     for (let i = 0; OPEN && i < 10 && record.solverEvidence?.finalState !== 'claimed'; i++) {

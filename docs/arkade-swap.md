@@ -46,14 +46,18 @@ Base lock. Read the current mapping before planning recovery.
 | BTC → USDC, `nuri-swap.mjs <sats>` | `NURI_MIN_USDC_UNITS` in millionths of USDC | Solver's quoted `evm_refund_address` |
 | USDC → BTC, `nuri-receive.mjs <units>` | `NURI_MIN_SATS` in sats | Local request and the account that sends the lock |
 
-**Receive is off by default. The opt-in deviates from requirement 6.** Owner acceptance
-is pending. Every receive invocation, including an alternating flow's receive round,
-requires exactly `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` in addition to the minimum.
-This accepts indexer-reported spendability and age only. A payout can stay
-[preconfirmed](https://docs.arkadeos.com/wallets/advanced/settlement) through submission.
-There is **no independent Bitcoin or L1 confirmation depth** for that output. Counting
-Base blocks measures observation time. Independent depth would require additional SDK
-evidence outside this repository. Send has no such exception.
+**Receive is off by default.** Choose exactly one policy in addition to the sats floor.
+Neither launcher supplies consent. Missing, invalid or conflicting settings stop before funding.
+
+- `NURI_MIN_ARKADE_BTC_CONFIRMATIONS=N` requires a positive decimal integer and a
+  [batch-funded payout](#bitcoin-depth-on-receive) with at least N Bitcoin confirmations.
+  **Do not fund against the pinned solver in this mode.** It pays by offchain send.
+  The quote gives no assurance of batch funding. A mismatch becomes visible only after
+  locking USDC and can leave it locked until recovery.
+- `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` explicitly waives Bitcoin settlement and
+  confirmations for a preconfirmed payout. The operator could cosign a conflicting spend.
+  This exception preserves the script, amount, spendability, age, Base and deadline checks.
+  A reported batch leaf still requires one Bitcoin confirmation. Send is unchanged.
 
 Supply a positive decimal integer for that invocation. There is no default floor. The clients
 check the quote, x-only solver key, both Taproot scripts, derived covenant and five-argument
@@ -156,13 +160,48 @@ guarantee future history availability.
   times and rejects spent, swept or unrolled outputs and conflicting `spentBy`, `settledBy`
   or `arkTxid` references. The claim uses that validated outpoint. Observed progress uses
   Base header time. A lagging initial header can mean less elapsed wall time between reads.
-  These observations depend on the indexer.
-  They cannot independently establish spendability, Bitcoin settlement or L1 finality.
-  The client still trusts the RPC, indexer and shared covenant builder. Clock bounds,
-  liquidity, final payment attribution and exits are unverified.
+  The final read must match the observed batch, status and expiry too. The client
+  still trusts the RPC, hosted services and shared covenant builder. Clock bounds,
+  liquidity, final payment attribution and exits remain unverified.
 - Notes are plaintext under `swaps/`, replaced atomically at mode 0600 before spending and on
   updates. A failed submission may already have disclosed the secret. Preserve the note.
   Neither client automates refunds or reconciles ambiguous spends.
+
+### Bitcoin depth on receive
+
+The [read-only capture](../proofs/arkade-finality-de675ba3f6c8.json) and
+[raw issue replies](https://github.com/eminogrande/nuri-p2p/issues/24#issuecomment-8268085237)
+show the difference. The 351-sat covenant was preconfirmed at Arkade `depth: 7`.
+Esplora returned 404 for its virtual txid. The earlier batch leaf had `depth: 0`.
+Its commitment had 221 Bitcoin confirmations in the issue at tip 982531 and 222
+in the capture at tip 982532. Both outputs were already spent when queried.
+These reads cannot establish a past claim's finality.
+
+The receive client already reads `GET /v1/indexer/vtxos` on the wallet's indexer
+directly. The hosted operator at `arkade.computer` returns `isPreconfirmed` and
+`commitmentTxids` but no Bitcoin block height or confirmation count in that row.
+The operator and `emulator.arkade.computer` each expose `/v1/info` for service
+metadata. Neither info response reports an outpoint's settlement.
+[arkd depth](https://github.com/arkade-os/arkd/blob/v0.9.29/internal/core/domain/vtxo.go#L65)
+counts offchain transfers from a batch. A preconfirmed transfer inherits older
+commitments. [Settlement creates a different output](https://docs.arkadeos.com/wallets/advanced/settlement).
+Waiting for Bitcoin blocks cannot settle the [pinned solver's offchain
+send](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-corridors/src/receive/fundLockup.ts#L91-L104).
+
+For `isPreconfirmed: false`, the client requires Arkade depth zero and one commitment.
+It reads `/v1/indexer/vtxo/{txid}/{vout}/chain` for the exact payout and checks a
+[complete tree branch](https://github.com/arkade-os/arkd/blob/v0.9.29/internal/core/application/indexer.go#L773-L826)
+from that leaf to that commitment. It checks the commitment's `/tx/{id}/status` and
+`/block-height/{height}` hash on `https://mempool.arkade.sh/api`, then counts
+`tipHeight - blockHeight + 1` using `/blocks/tip/height`. Unconfirmed or shallow
+batches wait within the existing poll and deadline limits. Inconsistent or missing
+evidence stops disclosure. A dishonest indexer or explorer can still mislead the client.
+
+New receive proofs include `arkadeFinality` with the exact outpoint, Arkade status,
+chain depth, observation time and waiver decision. A verified batch also records the
+commitment txid, Bitcoin block height and hash, tip, minimum and observed confirmations.
+A waived preconfirmed output records `bitcoinConfirmations: null`. Base blocks and
+the post-claim wallet balance never count toward this threshold.
 
 ## Run it
 
@@ -240,6 +279,6 @@ step and the [later unattended runs and Base refunds](roundtrip-run.md#mainnet-e
 
 - Publication and read-back on a public relay do not demonstrate discovery or
   matching by independent participants. Funded tests used local transport.
-- The Arkade refund path and independent Bitcoin L1 depth remain unverified.
+- Arkade refunds and a live batch-funded receive through the new gate remain unverified.
 - The Nuri board has no Arkade adapter. Both clients share the pinned solver's
   covenant builder. Independent covenant verification remains open.

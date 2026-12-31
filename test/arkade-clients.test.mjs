@@ -21,12 +21,13 @@ function run(client, scenario, dir, ...args) {
   if (scenario === "ambiguous-config") env.SOLVER_CONFIG_JSON = "{}";
   if (["strict-phase", "strict-lag", "override-config"].includes(scenario)) env.NURI_ORDER_MARGIN_SECONDS = "7200";
   if (scenario !== "missing") Object.assign(env, { NURI_MIN_SATS: "350", NURI_MIN_USDC_UNITS: "160000" });
-  if (client === "receive" && scenario !== "no-policy") env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE = scenario === "wrong-policy" ? "true" : "1";
+  if (scenario.startsWith("bitcoin-")) env.NURI_MIN_ARKADE_BTC_CONFIRMATIONS = "2";
+  else if (client === "receive" && scenario !== "no-policy") env.NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE = scenario === "wrong-policy" ? "true" : "1";
   const result = spawnSync(process.execPath, ["--no-warnings", "--experimental-loader", "./test/helpers/arkade-loader.mjs",
     "scripts/arkade-" + client + ".mjs", ...args], { env, encoding: "utf8", timeout: 10000 });
   const log = result.stdout + result.stderr;
   const success = ["complete", "mapping-latest", "phase", "interrupted", "send-lag", "override-config",
-    "nonce-zero", "nonce-mixed"].includes(scenario);
+    "nonce-zero", "nonce-mixed", "bitcoin-at", "bitcoin-above"].includes(scenario);
   assert.equal(result.status, success ? 0 : scenario === "mapping-zero" ? 4 : 1, log.slice(-1300));
   assert.doesNotMatch(log, /provider-marker|signed-marker|unexpected nonce at signer/);
   return log;
@@ -229,7 +230,7 @@ test("7199.2 s clears a derived 7199 s minimum but never an explicit or derived 
   }
 });
 
-test("receive defaults to refusal without explicit off-chain acceptance and rejects unfinishable waits", t => {
+test("receive defaults to refusal without an explicit policy and rejects unfinishable waits", t => {
   for (const scenario of ["no-policy", "wrong-policy", "slow"]) {
     const dir = notes(t);
     const log = run("receive", scenario, dir);
@@ -237,6 +238,39 @@ test("receive defaults to refusal without explicit off-chain acceptance and reje
     assert.doesNotMatch(log, /WALLET/);
     assert.deepEqual(readdirSync(dir), []);
   }
+});
+
+const finality = log => JSON.parse(log.match(/^proof finality (.+)$/m)[1]);
+
+test("receive never submits the preimage for preconfirmation, zero or shallow Bitcoin depth, or changed final evidence", t => {
+  for (const [scenario, reason] of [["preconfirmed", /preconfirmed Arkade payout has no Bitcoin settlement/],
+    ["zero", /payout unproven/], ["below", /payout unproven/], ["stale", /stale or invalid Base tip/],
+    ["changed", /Arkade payout changed/], ["downgrade", /Arkade payout changed/]]) {
+    const log = run("receive", "bitcoin-" + scenario, notes(t));
+    assert.match(log, /WALLET lock saved/);
+    assert.match(log, reason);
+    assert.doesNotMatch(log, /WALLET claim|proof finality/);
+  }
+});
+
+test("receive claims at or above the Bitcoin minimum and publishes the exact commitment evidence", t => {
+  for (const [scenario, depth] of [["at", 2], ["above", 3]]) {
+    const log = run("receive", "bitcoin-" + scenario, notes(t));
+    assert.match(log, /final payout read\nWALLET claim-arkade saved/);
+    const { observedAt, ...proof } = finality(log);
+    assert.ok(Number.isFinite(Date.parse(observedAt)));
+    assert.deepEqual(proof, { txid: "22".repeat(32), vout: 7, isPreconfirmed: false, arkadeChainDepth: 0,
+      waived: false, commitmentTxid: "44".repeat(32), blockHeight: 100, blockHash: "55".repeat(32),
+      tipHeight: 99 + depth, bitcoinConfirmations: depth, minBitcoinConfirmations: 2 });
+  }
+});
+
+test("the explicit waiver records preconfirmation and never counts Arkade chain depth as Bitcoin blocks", t => {
+  const log = run("receive", "complete", notes(t));
+  assert.match(log, /waives Bitcoin settlement and confirmations/);
+  const { observedAt, ...proof } = finality(log);
+  assert.deepEqual(proof, { txid: "22".repeat(32), vout: 7, isPreconfirmed: true, arkadeChainDepth: 16,
+    waived: true, bitcoinConfirmations: null });
 });
 
 test("each approval and lock attempt reauthorizes after nonce collection, even on NONCE_EXPIRED", t => {

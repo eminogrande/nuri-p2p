@@ -492,17 +492,19 @@ HTTP requires no card.
 
 **Use the [runbook](roundtrip-run.md#run-one-live-round-at-a-time) for live tests.**
 The installed clients can spend immediately.
-`nuri-receive.mjs` ignores `QUOTE_ONLY`. In direct mode both `arkade-side.mjs client` and the round-trip driver
-set the receive opt-in themselves. Only run receive if you accept the depth limitation below.
+`nuri-receive.mjs` ignores `QUOTE_ONLY`. Both launchers inherit your
+[receive policy](arkade-swap.md#client-checks-and-limits). Neither grants a waiver.
 
 | Client | Positional input | Required minimum output for funding |
 |---|---|---|
 | `nuri-swap.mjs` | Arkade sats | `NURI_MIN_USDC_UNITS` in millionths of USDC |
-| `nuri-receive.mjs` | Base USDC units | `NURI_MIN_SATS` in sats, plus `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` |
+| `nuri-receive.mjs` | Base USDC units | `NURI_MIN_SATS` in sats, plus one receive policy |
 
 Minimums are positive decimal integers. The side wrapper can derive them at 1% below its price
-estimate (`NURI_MIN_TOLERANCE_BPS=100`). Receive can accept a preconfirmed payout based on
-indexer spendability and age alone. There is no independent Bitcoin confirmation check.
+estimate (`NURI_MIN_TOLERANCE_BPS=100`). Only use `NURI_MIN_ARKADE_BTC_CONFIRMATIONS` with
+a counterparty that funds the covenant directly in a batch. The pinned solver pays
+offchain and cannot meet this minimum. Its preconfirmed payouts require
+`NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` to waive Bitcoin settlement and confirmations.
 
 For funding, select `BASE_RPC` and point `SOLVER_CONFIG` at **your** matching policy file.
 The side wrapper reads its configured RPC but does not pass the margin file automatically.
@@ -521,7 +523,8 @@ Read the [timing and disclosure checks](arkade-swap.md#client-checks-and-limits)
 | `quote check failed: evm_timeout_block` | Send requires an integer height between 1 and 99,999,999. Check the quote and chain height. |
 | `invalid solver config or relay URL` | Check the config path and a ws or wss URL without credentials, query or fragment. |
 | `configure a minimum net output before funding` or `net output is below the local minimum` | Missing floor or unacceptable price. Stop. |
-| `receive requires NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` | The client cannot establish Bitcoin depth. Keep receive disabled. |
+| `configure NURI_MIN_ARKADE_BTC_CONFIRMATIONS` | No receive policy was selected. Keep receive disabled unless the funding method and risk are understood. |
+| `preconfirmed Arkade payout has no Bitcoin settlement` | Stop and reconcile the live Base lock. Preserve the recovery note. |
 | `cannot read Base order margin` or `insufficient refund ordering margin` | Missing policy or too little time between deadlines. Do not weaken the minimum to retry. |
 | `stale or invalid Base tip` or `cannot verify historical Base state` | Check clock, RPC freshness and archive access. |
 | `swap failed, external error details withheld` | An external call failed. Details may contain secrets. Check the last completed step privately. |
