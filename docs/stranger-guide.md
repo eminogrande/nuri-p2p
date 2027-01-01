@@ -501,10 +501,23 @@ The installed clients can spend immediately.
 | `nuri-receive.mjs` | Base USDC units | `NURI_MIN_SATS` in sats, plus one receive policy |
 
 Minimums are positive decimal integers. The side wrapper can derive them at 1% below its price
-estimate (`NURI_MIN_TOLERANCE_BPS=100`). Only use `NURI_MIN_ARKADE_BTC_CONFIRMATIONS` with
-a counterparty that funds the covenant directly in a batch. The pinned solver pays
-offchain and cannot meet this minimum. Its preconfirmed payouts require
-`NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1` to waive Bitcoin settlement and confirmations.
+estimate (`NURI_MIN_TOLERANCE_BPS=100`).
+
+**If you require Bitcoin confirmations, do not fund a receive with the pinned solver.**
+It must first support paying the exact covenant directly as a settled batch leaf.
+Even an offchain payment from settled funds creates a preconfirmed payout. A batch
+swap spends that output and creates another one. Waiting cannot give the original
+outpoint Bitcoin depth. The quote does not guarantee batch funding before you lock USDC.
+
+[All eight recorded payouts](arkade-swap.md#what-happened-to-the-eight-payouts)
+were spent after 7–39 seconds and still showed no Bitcoin confirmation count.
+Only the older batch commitment advanced from 228 to 231 confirmations. The payouts
+had 12,524–12,765 seconds until Arkade refund, but no amount of waiting could
+settle them in place. Use `NURI_MIN_ARKADE_BTC_CONFIRMATIONS` only with a counterparty that funds
+the covenant in a batch. For the pinned solver the only option is to explicitly
+waive Bitcoin settlement and confirmations with `NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE=1`.
+The operator could cosign a conflicting spend. If you cannot accept that risk,
+leave receive disabled.
 
 For funding, select `BASE_RPC` and point `SOLVER_CONFIG` at **your** matching policy file.
 The side wrapper reads its configured RPC but does not pass the margin file automatically.
@@ -524,7 +537,7 @@ Read the [timing and disclosure checks](arkade-swap.md#client-checks-and-limits)
 | `invalid solver config or relay URL` | Check the config path and a ws or wss URL without credentials, query or fragment. |
 | `configure a minimum net output before funding` or `net output is below the local minimum` | Missing floor or unacceptable price. Stop. |
 | `configure NURI_MIN_ARKADE_BTC_CONFIRMATIONS` | No receive policy was selected. Keep receive disabled unless the funding method and risk are understood. |
-| `preconfirmed Arkade payout has no Bitcoin settlement` | Stop and reconcile the live Base lock. Preserve the recovery note. |
+| `preconfirmed Arkade payout has no Bitcoin settlement` | Stop. Preserve the note and reconcile the Base lock. Waiting or retrying with a waiver cannot recover an existing lock. |
 | `cannot read Base order margin` or `insufficient refund ordering margin` | Missing policy or too little time between deadlines. Do not weaken the minimum to retry. |
 | `stale or invalid Base tip` or `cannot verify historical Base state` | Check clock, RPC freshness and archive access. |
 | `swap failed, external error details withheld` | An external call failed. Details may contain secrets. Check the last completed step privately. |
@@ -535,3 +548,7 @@ can exist before any spend. A failed submission may already have
 revealed the secret. Preserve the note and original keys, and follow the
 [stop procedure](roundtrip-run.md#if-a-round-stops). Only send supports `--resume`, for
 claiming an existing swap. Neither a note nor `proof written` guarantees both parties were paid.
+For a failed receive, check the exact v6 lock and any pending claim. If it is
+still live at or after `evmTimeoutBlock`, the original Base locker can request
+the [USDC refund](reviews/evm-wallet-adapter-review.md#who-does-what). A late claim can
+race it. The client never refunds automatically.

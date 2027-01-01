@@ -169,6 +169,12 @@ guarantee future history availability.
 
 ### Bitcoin depth on receive
 
+**Do not lock USDC in strict mode with solver `59e87dc`.** The solver must pay the
+exact covenant directly as a leaf of a Bitcoin-committed batch. Its current
+offchain send creates a preconfirmed output even when it spends settled funds.
+The [eight recorded receives](#what-happened-to-the-eight-payouts) explain why a
+longer wait cannot help. No strict dust swap was attempted.
+
 The [read-only capture](../proofs/arkade-finality-de675ba3f6c8.json) and
 [raw issue replies](https://github.com/eminogrande/nuri-p2p/issues/24#issuecomment-8268085237)
 show the difference. The 351-sat covenant was preconfirmed at Arkade `depth: 7`.
@@ -184,9 +190,7 @@ The operator and `emulator.arkade.computer` each expose `/v1/info` for service
 metadata. Neither info response reports an outpoint's settlement.
 [arkd depth](https://github.com/arkade-os/arkd/blob/v0.9.29/internal/core/domain/vtxo.go#L65)
 counts offchain transfers from a batch. A preconfirmed transfer inherits older
-commitments. [Settlement creates a different output](https://docs.arkadeos.com/wallets/advanced/settlement).
-Waiting for Bitcoin blocks cannot settle the [pinned solver's offchain
-send](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-corridors/src/receive/fundLockup.ts#L91-L104).
+commitments. They prove nothing about the Bitcoin depth of that transfer.
 
 For `isPreconfirmed: false`, the client requires Arkade depth zero and one commitment.
 It reads `/v1/indexer/vtxo/{txid}/{vout}/chain` for the exact payout and checks a
@@ -202,6 +206,78 @@ chain depth, observation time and waiver decision. A verified batch also records
 commitment txid, Bitcoin block height and hash, tip, minimum and observed confirmations.
 A waived preconfirmed output records `bitcoinConfirmations: null`. Base blocks and
 the post-claim wallet balance never count toward this threshold.
+
+#### What happened to the eight payouts
+
+The [capture](../proofs/arkade-settlement-2027-01-01.json) and
+[issue replies](https://github.com/eminogrande/nuri-p2p/issues/27#issuecomment-8268629889)
+match each public covenant by script, sats and spending `arkTxid` against its receive
+proof. On January 1, 2027 at 00:00:21, 00:02:21, 00:05:21 and 00:15:21 UTC the
+indexer returned the same eight spent, preconfirmed outputs with empty `settledBy`. **None had a
+settlement time or Bitcoin confirmation count.** All inherited the same commitment.
+Its only batch leaf was the earlier 3,600-sat control. The commitment went from
+228 to 231 confirmations as the Bitcoin tip advanced from 982538 to 982541.
+That batch ran for 15 s. Its Bitcoin block timestamp was 335 s after batch end.
+Neither figure measures a wait for a later transfer.
+
+Times below start at the indexer's covenant `createdAt`. Claim time uses the
+creation of output 0 of the recorded claim. The first payout was funded manually
+from the solver wallet.
+
+| Receive proof | Arkade depth | Claim after (s) | Arkade refund after (s) | Base refund block | Base refund after (s) |
+|---|---:|---:|---:|---:|---:|
+| [de675ba3f6c8](../proofs/arkade-receive-de675ba3f6c8.json) | 7 | 7 | 12,524 | 77,449,227 | 19,724.0 |
+| [ab3e279c30d1](../proofs/arkade-receive-ab3e279c30d1.json) | 5 | 38 | 12,762 | 77,840,025 | 19,963.6 |
+| [7750410cbf07](../proofs/arkade-receive-7750410cbf07.json) | 7 | 33 | 12,765 | 77,840,911 | 19,965.8 |
+| [521517ce548d](../proofs/arkade-receive-521517ce548d.json) | 7 | 37 | 12,763 | 77,844,288 | 19,964.2 |
+| [0b4634ed3a20](../proofs/arkade-receive-0b4634ed3a20.json) | 9 | 39 | 12,765 | 77,848,364 | 19,965.4 |
+| [3bec1eea47b9](../proofs/arkade-receive-3bec1eea47b9.json) | 11 | 35 | 12,759 | 77,858,782 | 19,960.0¹ |
+| [5f1038c51340](../proofs/arkade-receive-5f1038c51340.json) | 14 | 35 | 12,760 | 77,935,060 | 19,960.6¹ |
+| [e7af0eecd5c3](../proofs/arkade-receive-e7af0eecd5c3.json) | 16 | 35 | 12,759 | 77,942,808 | 19,960.2¹ |
+
+The recovery notes supply both deadlines. BaseTime returned the first five
+refund block times. The three marked ¹ were ahead of the sampled Base tip
+77,857,120, so their times use 200 ms per block from the measured lock block.
+These deadlines describe when refunds would have opened had the locks remained live.
+The outputs were 2,644–101,124 s old at first poll but had been spent within 7–39 s.
+Their ages cannot tell us how long an unspent covenant would wait.
+
+As a separate check, four **claim outputs** were still unspent and preconfirmed
+at 00:01:11, 00:09:43 and 00:15:27 UTC. The oldest was 23,902 s old at the last read.
+These belong to the receiving wallets. They cannot establish finality of the
+covenants that the claims already spent.
+
+#### Why settlement cannot upgrade this payout
+
+The [solver funds with `wallet.send`](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-corridors/src/receive/fundLockup.ts#L91-L110).
+The installed `@arkade-os/sdk@0.5.20/dist/chunk-54JYKO2Q.js:21191–21207,21267–21280`
+submits an offchain spend. [arkd records the output as preconfirmed](https://github.com/arkade-os/arkd/blob/v0.9.29/internal/infrastructure/db/service.go#L788-L803).
+There is **no timer** that changes this outpoint into a batch leaf.
+During [settlement](https://docs.arkadeos.com/wallets/advanced/settlement),
+arkd [marks the input spent](https://github.com/arkade-os/arkd/blob/v0.9.29/internal/infrastructure/db/postgres/sqlc/query.sql#L111-L117)
+and [creates new outpoints at depth zero](https://github.com/arkade-os/arkd/blob/v0.9.29/internal/infrastructure/db/service.go#L1039-L1084).
+Calling `settle()` on a wallet defaults to its own address and generic inputs
+(SDK lines 19280–19283, 19312–19315, 19339–19358, 21648–21662). By the time the
+receiver can settle the claim proceeds, the claim has already revealed the secret.
+
+**The claim script can be reused for a new unspent leaf at that same covenant.**
+The [pinned reader](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-arkade/src/arkade/wallet.ts#L488-L522)
+selects spendable outputs. [`claimSwapScriptDetailed`](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-arkade/src/arkade/wallet.ts#L730-L792)
+uses each supplied txid, vout and value with `script.claim()`, the encoded tree
+and a preimage signer. The separate `@arkade-os/swap@0.1.22/dist/chunk-AUW3N2IE.js`
+also filters spent and unrolled coins (869–889) and builds the claim from live
+outpoints (1027–1036, 1899–1933). Neither selects a different leaf for a batch.
+Offline construction with the pinned helper confirmed that changing only the
+settlement flag leaves the claim txid unchanged. A new outpoint changes it.
+This stopped before signing. Live acceptance of a batch-funded claim is unverified.
+
+The [client](../scripts/arkade-receive.mjs#L180-L206) already waits for Bitcoin
+depth on a batch leaf. It rejects a still-preconfirmed payout at the strict gate.
+The [offline tests](../test/arkade-clients.test.mjs) simulate a different leaf
+appearing during initial observation. It must pass a fresh observation period,
+the 1,800 s claim reserve and every final check. With instantaneous reads, the
+second confirmation at +895 s passes on poll 180. At +900 s it is too late.
+These simulated polling times say nothing about when Bitcoin blocks will arrive.
 
 ## Run it
 

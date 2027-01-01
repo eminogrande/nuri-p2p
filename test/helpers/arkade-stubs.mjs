@@ -13,7 +13,7 @@ const now = phase ? 1798660221 : Math.floor(Date.now() / 1000), height = phase ?
 let approved = false, funded = process.argv.includes("--resume"), claimed = false, elapsed = 0, reads = 0;
 const receive = process.argv[1].endsWith("arkade-receive.mjs");
 const succeeds = ["complete", "mapping-latest", "phase", "interrupted", "send-lag", "override-config",
-  "nonce-zero", "nonce-mixed", "bitcoin-at", "bitcoin-above"].includes(TEST_SCENARIO);
+  "nonce-zero", "nonce-mixed", "bitcoin-at", "bitcoin-above", "bitcoin-replacement"].includes(TEST_SCENARIO);
 // Keep real timers while the signed relay exchange is in flight.
 function simulateClock() {
   Date.now = () => (now + elapsed) * 1000;
@@ -80,13 +80,16 @@ export async function findLockups() {
   externalError();
 }
 const commitment = "44".repeat(32), blockHash = "55".repeat(32);
+const replacement = TEST_SCENARIO.startsWith("bitcoin-replacement");
+const latePreconfirmed = TEST_SCENARIO === "bitcoin-late-preconfirmed";
+const batchExpiry = String(now + (TEST_SCENARIO === "bitcoin-replacement-expiring" ? 380 : 2000));
 let lastRead;
 function payoutPage(url) {
   const q = url.searchParams;
   if (url.pathname !== "/v1/indexer/vtxos" || q.get("scripts") !== script ||
       q.get("spendableOnly") !== "true" || q.get("page.index") !== "1" || q.get("page.size") !== "2") externalError();
   if (TEST_SCENARIO === "indexer-offline" || (approved && TEST_SCENARIO === "indexer-after-approval")) externalError();
-  if (!funded || elapsed < 30) {
+  if (!funded || elapsed < (latePreconfirmed ? 870 : 30)) {
     const page = { current: 1, total: 0, next: 0 };
     if (TEST_SCENARIO === "incomplete-preflight") page.total = 2;
     if (TEST_SCENARIO === "truncated-preflight") page.total = 1;
@@ -99,12 +102,21 @@ function payoutPage(url) {
     isUnrolled: false, spentBy: "", isPreconfirmed: true, depth: 16, commitmentTxids: [commitment],
     createdAt: String(now), expiresAt: String(now + 2000) };
   const final = lastRead === elapsed;
-  if (TEST_SCENARIO.startsWith("bitcoin-") && TEST_SCENARIO !== "bitcoin-preconfirmed") {
+  // A batch creates another outpoint. Only the new leaf is spendable from
+  // t=50, before the original could pass its 30-second observation period.
+  if (replacement && elapsed < 50) {
+    coin.outpoint = { txid: "33".repeat(32), vout: 0 };
+    coin.commitmentTxids = ["66".repeat(32)];
+  } else if (TEST_SCENARIO.startsWith("bitcoin-") && !TEST_SCENARIO.endsWith("preconfirmed")) {
     coin.depth = 0;
     coin.isPreconfirmed = false;
+    coin.expiresAt = batchExpiry;
+    if (replacement) coin.createdAt = String(now + 50);
     if (final && TEST_SCENARIO === "bitcoin-changed") coin.commitmentTxids = ["66".repeat(32)];
     if (final && TEST_SCENARIO === "bitcoin-downgrade") Object.assign(coin, { depth: 1, isPreconfirmed: true });
   }
+  if ((replacement || latePreconfirmed) && !final && [30, 50, 870, 895].includes(elapsed))
+    console.log("indexer", coin.isPreconfirmed ? "preconfirmed" : "batch", elapsed);
   if (final) console.log("final payout read");
   if (final || TEST_SCENARIO.startsWith("early-")) {
     const scenario = TEST_SCENARIO.replace(/^early-/, "");
@@ -153,7 +165,8 @@ export const evmSendRequest = x => x, evmReceiveRequest = x => ({ ...x, evmAmoun
 export const readEvmReceiveQuote = x => x;
 globalThis.fetch = async (target, { body }) => {
   if (target instanceof URL && target.href === `https://indexer.invalid/v1/indexer/vtxo/${key}/7/chain`) {
-    const expiresAt = String(now + 2000);
+    if (replacement) console.log("batch check", elapsed);
+    const expiresAt = batchExpiry;
     return Response.json({ page: null, nextPageToken: "", chain: [
       { txid: key, type: "INDEXER_CHAINED_TX_TYPE_TREE", expiresAt, spends: [commitment] },
       { txid: commitment, type: "INDEXER_CHAINED_TX_TYPE_COMMITMENT", expiresAt, spends: [] },
@@ -171,6 +184,10 @@ globalThis.fetch = async (target, { body }) => {
       return new Response(blockHash);
     }
     if (target.pathname === "/api/blocks/tip/height") {
+      if (replacement) {
+        const secondBlock = TEST_SCENARIO === "bitcoin-replacement-late" ? 900 : 895;
+        return new Response(elapsed < secondBlock ? "100" : "101");
+      }
       const tip = TEST_SCENARIO === "bitcoin-above" ? 102 :
         TEST_SCENARIO === "bitcoin-below" || (TEST_SCENARIO === "bitcoin-at" && elapsed < 70) ? 100 : 101;
       return new Response(String(tip));

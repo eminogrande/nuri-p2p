@@ -20,7 +20,8 @@ Public matching and operation at scale remain unproven.
 
 > **Keep live use to small, private tests.** Receive requires an explicit
 > [Bitcoin confirmation policy](docs/arkade-swap.md#client-checks-and-limits).
-> The pinned solver pays offchain. Its payouts require a waiver of Bitcoin settlement.
+> The pinned solver pays offchain. [None of eight payouts](docs/arkade-swap.md#what-happened-to-the-eight-payouts)
+> gained Bitcoin depth. Skip receive if you cannot waive Bitcoin settlement.
 > Use `--open` alone to check an executable quote without funding. Direct commands can spend immediately.
 
 | Round and proof | Client → solver | Client gives | Client receives |
