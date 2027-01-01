@@ -15,10 +15,10 @@ All five v6 locks cleared by claim. A separate HTTP 422 `exposure_cap` refusal s
 before spending. No lock was stranded during the five rounds.
 
 The [later direct round 8](../proofs/roundtrip-8-alice.json) left 164,337 USDC
-units locked until a claim or refund. Its timeout is Base block 77,845,792.
-The [open run record](../proofs/roundtrip-open-summary.json) includes a separate
-v6 read for that key. A clear result in a later run's summary only covers the
-swaps in that run. Recheck the key before taking any recovery action.
+units locked. Its [refund](https://basescan.org/tx/0xd36e18a41ec375292b1cba74e7109c9c1ac69e6662076d2efc49ce539fe195e4)
+cleared the Base lock at block 77,851,891. Its old `funding_arkade` row still
+counted 335 sats on Bob’s solver during the [concurrent runs](open-rfq.md#sizing-a-busy-solver).
+Check both the contract and the solver before planning a new round.
 
 The three older locks open at the [Audit B snapshot](reviews/audit-arkade-scripts.md)
 were each refunded for 200,000 units on Base. The successful v6 refunds were at blocks
@@ -29,8 +29,9 @@ Immediately after the last refund the contract held zero USDC and Alice held 602
 units (0.602795 USDC). These recoveries demonstrate the Base refund path. The clients
 still need an operator for refunds.
 
-Keep live tests small and private. Public matching, operation at scale, Arkade refunds
-and independent Bitcoin finality on the Arkade leg remain unverified.
+Keep live tests small and private. [Two sends over a public relay](open-rfq.md#two-requests-at-once)
+used pinned peers. Independent matching, operation at scale, Arkade refunds and
+Bitcoin finality on the Arkade leg remain unverified.
 
 ## Third solver drill
 

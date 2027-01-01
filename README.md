@@ -7,7 +7,7 @@ The [third solver walkthrough](docs/stranger-guide.md#join-as-a-new-solver-on-an
 starts with empty wallets. [Carol's two mainnet swaps](proofs/roundtrip-open-carol-summary.json)
 settled on a private relay. Alice sold 330 sats for 163,694 USDC units and Bob
 bought 334 sats for 166,131 units. Both Base locks cleared by claim.
-Only the [signed card](proofs/card-35b22b7191d4a0749071a569a96f8c9dd8a69370bc6b15b8e3ce58f7345da1bb.json)
+In that run only the [signed card](proofs/card-35b22b7191d4a0749071a569a96f8c9dd8a69370bc6b15b8e3ce58f7345da1bb.json)
 went to a public relay.
 
 In [one open-request mainnet run](proofs/roundtrip-open-summary.json), Alice selected
@@ -15,8 +15,12 @@ Bob on a local relay in both directions. Both swaps settled and both Base locks 
 Alice and Bob completed [five unattended mainnet swaps](https://github.com/eminogrande/nuri-p2p/pull/17)
 in both directions with the current clients and local HTTP. All five Base locks cleared.
 The [direct run history](docs/roundtrip-run.md#mainnet-evidence) also covers three
-older refunds and a later lock from round 8 that still needed recovery at the last check.
-Public matching and operation at scale remain unproven.
+older refunds and the recovery of round 8.
+
+In the [concurrent runs](docs/open-rfq.md#two-requests-at-once), two 330-sat requests
+settled together on loopback, then two more on `nos.lol`. Alice and Bob each
+answered while requesting. A silent request cost nothing. These tests used
+known peers on one host. Independent discovery and operation at scale remain unproven.
 
 > **Keep live use to small, private tests.** Receive requires an explicit
 > [Bitcoin confirmation policy](docs/arkade-swap.md#client-checks-and-limits).
@@ -142,8 +146,9 @@ The [local Solidity build targets v3](docs/reviews/audit-boltz-v6.md).
   [preconfirmed output](https://docs.arkadeos.com/wallets/advanced/settlement) without Bitcoin finality.
 - **Price** comes from the solver operator's feed. A quote does not guarantee inventory.
 - **Capacity** is 1,000 sats per solver (`maxExposedSats` in the examples). Three open
-  330-sat quotes can tie up 990 sats for about 15 minutes. Completed swaps may
-  count until refund expiry. The next request may get HTTP 422
+  330-sat directed quotes can tie up 990 sats for about 15 minutes. The
+  [pinned EVM solver](docs/open-rfq.md#sizing-a-busy-solver) released each
+  swap’s capacity at `claimed`. A full solver may return HTTP 422
   `exposure_cap`. The clients accept only complete 200/201 replies. `invalid quote response`
   usually means a refusal before spending. [Wait for expiry or adjust the test host's cap](docs/stranger-guide.md#when-the-solver-is-at-capacity).
 
@@ -165,7 +170,7 @@ flowchart TD
 [Open requests](docs/open-rfq.md) collect signed bids and select the best eligible price.
 The winning solver must honor or improve the bid in its directed quote. Both directions
 use the same deployment, price, deadline and disclosure checks as direct settlement.
-A signed solver card (38859) advertises a market. Public matching remains unverified.
+A signed solver card (38859) advertises a market. A card alone cannot prove a solver is online.
 
 The separate [Nuri board](src/board.mjs) carries signed intents (38384) and quotes (38385).
 It has no Arkade adapter. [Review findings](docs/reviews/audit-nostr-board.md) · [Roadmap](docs/nostr-rfq-issues.md)

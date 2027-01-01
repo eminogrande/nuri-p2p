@@ -269,10 +269,11 @@ test("the good bid still settles alongside an under-floor, wrong-signer and expi
   assert.deepEqual(log.match(/WALLET .*/g), ["WALLET fund saved", "WALLET claim-usdc saved"]);
 });
 
-test("a changed signer or expired directed quote stops before any wallet action", pinned, async t => {
-  await Promise.all(["solver_pubkey", "valid_until"].map(async field => {
+test("a changed signer, mismatched payment hash or expired directed quote stops before any wallet action", pinned, async t => {
+  await Promise.all(["solver_pubkey", "payment_hash", "valid_until"].map(async field => {
     const { url, bidders: [low, high] } = await competition(t, "send", quote => {
-      quote[field] = field === "solver_pubkey" ? low.pubkey : Math.floor(Date.now() / 1000) - 1;
+      if (field === "payment_hash") quote.profile.payment_hash = "ab".repeat(32);
+      else quote[field] = field === "solver_pubkey" ? low.pubkey : Math.floor(Date.now() / 1000) - 1;
     });
     const { code, log, notes } = await runClient(t, "send", "complete", url);
     assert.equal(code, 1, log);
@@ -371,9 +372,11 @@ test("two requesters bid on each other's simultaneous, identical opens and only 
     const own = bidders[i], peer = bidders[1 - i], proof = proofs[i];
     assert.equal(proof.bids.length, 2);
     for (const bidder of bidders) {
-      const event = bidder.published.find(e => e.id === proof.bids.find(b => b.solverPubkey === bidder.pubkey)?.id);
+      const bid = proof.bids.find(b => b.solverPubkey === bidder.pubkey);
+      const event = bidder.published.find(e => e.id === bid.id);
       assert.deepEqual(event?.tags, [["p", proof.client.pubkey], ["e", proof.open.id]]);
-      assert.equal(proof.bids.find(b => b.id === event.id).openId, proof.open.payload.open_id);
+      assert.equal(bid.openId, proof.open.payload.open_id);
+      assert.ok(verifyEvent(event));
     }
     assert.equal(proof.bids.find(b => b.solverPubkey === own.pubkey).checks.not_self, "refused");
     assert.equal(proof.rankedBest, proof.bids.find(b => b.solverPubkey === peer.pubkey).id);
@@ -423,7 +426,8 @@ test("at the cap the next auction is refused before spending while the funded cl
   await bidder.ready;
   const funded = Promise.withResolvers();
   const first = runClient(t, "send", "complete", local.url, {}, true, funded.resolve);
-  const resume = await Promise.race([funded.promise, first.then(result => assert.fail(result.log))]);
+  const resume = await Promise.race([funded.promise, first]);
+  if (typeof resume !== "function") assert.fail(resume.log);
   try {
     assert.equal(committed, 500);
     const refused = await runClient(t, "send", "complete", local.url);

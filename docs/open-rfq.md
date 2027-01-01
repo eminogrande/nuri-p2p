@@ -135,6 +135,96 @@ An unselected preview expires at `valid_until` without a swap row, reservation
 or cancellation transaction. An unused *directed quote* is different. It
 can tie up capacity until its own deadline, even without funding.
 
+## Two requests at once
+
+On 2027-01-01, two agents each offered **330 sats** for Base USDC in the
+same five-second window. They repeated the test on a public relay. All four
+swaps used mainnet funds. Both bidders answered each request on each relay.
+The driver pinned the intended peer, and the requester excluded its own bid.
+The [run record](../proofs/roundtrip-open-concurrent-summary.json) includes
+the open and directed IDs, both legs’ transactions, fees and capacity checks.
+
+| Relay and UTC window | Requester → solver | USDC units paid | Round and client proof |
+|---|---|---:|---|
+| Loopback 00:35:45–50 | Alice → Carol | 163,010 | [Round](../proofs/roundtrip-open-1798763738580-54217-1-alice.json) · [Swap](../proofs/arkade-swap-4aa181f60063.json) |
+| Loopback 00:35:45–50 | Bob → Alice | 163,010 | [Round](../proofs/roundtrip-open-1798763738598-54218-1-bob.json) · [Swap](../proofs/arkade-swap-7ffaa98c02c7.json) |
+| nos.lol 00:39:07–12 | Alice → Bob | 162,779 | [Round](../proofs/roundtrip-open-1798763939854-57851-1-alice.json) · [Swap](../proofs/arkade-swap-5391221cef70.json) |
+| nos.lol 00:39:07–12 | Bob → Alice | 162,779 | [Round](../proofs/roundtrip-open-1798763940443-57852-1-bob.json) · [Swap](../proofs/arkade-swap-b9ecd0992629.json) |
+
+Alice answered while requesting in both tests. Bob did the same on nos.lol.
+Both Base locks were live together at block 77,867,068 on loopback and
+77,867,930 on nos.lol. Every lock cleared by claim. The two public bids
+selected at 162,776 units each improved by three units at close.
+
+To check the saved evidence offline, run `node --test test/arkade-roundtrip.test.mjs`.
+For each round, match `openRfq.rankedBest` to the bid ID and its `openId`
+to `openRfq.open.payload.open_id`. Check the selected signer, directed `rfqId` and
+`paymentHash` against the swap proof and the solver row. The open event ID,
+open payload ID and directed ID are three different values. The driver
+watches the open event printed by its own client, then takes only the proof
+with its recovery note’s filename. Other rounds can finish in either order.
+
+**No answer.** With the bidders offline, [Alice’s public request](../proofs/roundtrip-open-1798763675024-53099-1-alice.json)
+reached `bidsUntil` with zero bids. Even with `--fund` the client stopped
+before sending a directed request. No new note or swap row appeared. Balances,
+allowances and nonces stayed unchanged. A second Base RPC found no v6
+`Lockup` events across blocks 77,866,170–77,866,615, covering both attempts.
+The driver reports `lockLive: null`
+because it never obtained terms for a lock. A timeout *after* funding needs
+[separate reconciliation](roundtrip-run.md#if-a-round-stops).
+
+These runs used known peers on one host. They establish two concurrent sends.
+Discovery by strangers, concurrent receive, larger groups and Bitcoin finality
+remain unverified. A public relay sees request metadata. Both legs still rely
+on hosted services. The [receive waiver](arkade-swap.md#client-checks-and-limits)
+is unchanged.
+
+## Sizing a busy solver
+
+Budget each solver separately. For a new send, require
+
+```text
+maxExposedSats ≥ committed sats across corridors + pending reservations + new input sats
+```
+
+For several simultaneous quotes add their sizes once each. The pin reserves
+[input sats on send](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-corridors-evm/src/send/evmOrchestrator.ts#L851-L860)
+and [payout sats on receive](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-corridors-evm/src/receive/evmOrchestrator.ts#L459-L469).
+Budget gross sats for receive because the stored row counts the gross amount.
+Count a reservation only until its row takes over. Allow for unused directed quotes,
+funded swaps and older nonterminal rows. An indicative bid takes no slot.
+The [admission check](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-core/src/core/admission.ts#L60-L85)
+is per process. Use one solver daemon per wallet. Check inventory, spendable
+change and gas separately. A higher limit increases the amount at risk.
+
+- Carol’s 1,000-sat limit filled with two unused 335-sat quotes and one
+  funded 330-sat send. Another 330 would have required **1,330 sats**.
+  Both original locks were live during Bob’s extra auction. Carol still
+  bid, then refused the directed request with `exposure_cap`. No new swap
+  row appeared and Alice’s funded swap completed. The live probe used `--open`
+  alone. The relay test repeats the refusal with `--fund` and simulated wallets.
+- The [EVM store](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-corridors-evm/src/db/evmSwapStore.ts#L180-L191)
+  sums [nonterminal rows](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-core/src/core/evmSwapState.ts#L25-L59).
+  Carol’s total fell to **670** at `claimed`, well before refund expiry.
+  Both unused quotes had 900-second validity. One was a single unit worse
+  than the bid and the client refused it. It still occupied a slot. The
+  watcher marked each expired row `refused`. The total fell to **335** at
+  00:50:25 UTC and **0** at 00:50:26.
+- Alice and Bob each had a 100,000-sat test limit. During the public run,
+  Alice went from 0 to 330 and back to 0. Bob went from 335 to 665 and
+  back to 335. His [previously refunded swap](../proofs/roundtrip-8-alice.json)
+  still had a nonterminal solver row. With that baseline, even three
+  simultaneous 330-sat sends would need **1,325 sats**.
+
+For a private rehearsal, use separate client wallets, a single shared relay
+and [three-agent wiring](roundtrip-run.md#third-solver-drill). Run one
+`ROUNDS=1` driver process per requester with a one-entry `PLAN_JSON` naming
+its solver. Use `DRY_RUN=1` sequentially first. Check combined outflows
+without relying on either incoming claim. The driver projects one plan at a
+time. Only after approving both real spends, start both `--open --fund`
+processes together. If either fails, let any funded peer finish and stop
+before starting another round. Never repeat a funded request or auto-refund.
+
 ## Two competing solvers on mainnet
 
 On 2026-12-31 Alice requested Arkade sats for **164,659 Base USDC units**
@@ -212,8 +302,8 @@ The dry run checks balances and configuration. It does not open an auction.
 After reviewing the live risk, `node scripts/arkade-roundtrip.mjs --open --fund`
 executes the plan. The harness derives floors with its existing price tolerance
 unless you supply higher or lower explicit floors. It projects each step against
-current balances. The example cap of 1,000 sats can fill after three dust swaps.
-Completed swaps can count until refund expiry. The test host uses 100,000 sats.
+current balances. Check [capacity](#sizing-a-busy-solver) before every run.
+Three outstanding dust quotes can use almost the entire 1,000-sat example cap.
 
 The pin also [limits directed quotes](https://github.com/arkade-os/intent-solver/blob/59e87dc080f0d9209e68dc65925e2411ed829353/packages/solver-core/src/core/rateLimit.ts#L23-L27)
 to five per requester per 15-minute window. A checked quote and a quote rejected

@@ -1,0 +1,657 @@
+{
+ "what": "Two overlapping 330-sat requests per relay, Arkade BTC to Base USDC on mainnet, 2027-01-01 UTC.",
+ "solverCommit": "59e87dc080f0d9209e68dc65925e2411ed829353",
+ "setup": "Separate wallets on one host. Two one-step open round-trip processes ran together, each with a pinned solver. Windows are Unix seconds from signed opens through bids_until. Public requester keys below identify the directed wallet. Each open had its own ephemeral author.",
+ "checks": "Each selected bid matched the signed open and solver. The swap proof and exactly one solver row agreed on the RFQ ID, payment hash, requester and solver identities, amounts and transaction IDs. All Base receipts had status 1. Approval and transfer logs matched the parties and amounts. Lockup and Claim matched the payment hash. Each v6 key was clear before its lock, live at lock and at the common block, clear at claim and clear on recheck. Base fees include L1 data fees.",
+ "local": {
+  "relay": "ws://127.0.0.1:7777",
+  "openWindows": [
+   [
+    1798763745,
+    1798763750
+   ],
+   [
+    1798763745,
+    1798763750
+   ]
+  ],
+  "bothLocksLiveAt": 77867068,
+  "rounds": [
+   {
+    "record": "roundtrip-open-1798763738580-54217-1-alice.json",
+    "swap": "arkade-swap-4aa181f60063.json",
+    "client": "alice",
+    "solver": "carol",
+    "openId": "19382a83e4fe77834a89e28afacef01fa242739663e0db7ed3eed910076da8ae",
+    "bidId": "dee91e88b82099d51d877d580c3a3352f2b88992ed5daf2539596097e68851ac",
+    "rfqId": "6da7b0d4b93c23cf1cd7eb63bf1721b6b66d9282d35794adf3332225457ed140",
+    "paymentHash": "4aa181f6006372f1be390f835175266c92c89f21d70136e2d10ec8009a305bf2",
+    "base": [
+     {
+      "purpose": "approve",
+      "actor": "carol",
+      "usdcUnits": "163010",
+      "tx": "0x97ac22f18d90b0ac7724f7bd2d28af7bfc529ccfd80f4a5214b4298590b8f670",
+      "block": 77866906,
+      "feeWei": "333221973534"
+     },
+     {
+      "purpose": "lock",
+      "actor": "carol",
+      "usdcUnits": "163010",
+      "tx": "0xd6e26e5c5d0e956e880117a44260adb0fc02d198e2afbce4ab59454aea534cd5",
+      "block": 77866909,
+      "feeWei": "576218113753"
+     },
+     {
+      "purpose": "claim",
+      "actor": "alice",
+      "usdcUnits": "163010",
+      "tx": "0x2b7e3374323f9b38dfa8f09aa913d3339fa862d974d2074c220dba63dceff93e",
+      "block": 77867088,
+      "feeWei": "301863324855"
+     }
+    ],
+    "arkade": [
+     {
+      "purpose": "fund",
+      "actor": "alice",
+      "sats": 330,
+      "tx": "444373c2b3b5e4be672a1b8ce1eeea1fb3c1d35fedac6cfbcb7ad76946ad32db"
+     },
+     {
+      "purpose": "claim",
+      "actor": "carol",
+      "sats": 330,
+      "tx": "5e78cb3ff1bf7519bee6c02c93a226531cb3415bb3b82ca189c0d7ab60e9c952"
+     }
+    ],
+    "requesterPubkey": "f16cb845e1bd40a7fcc2be0d8488479fdb1e8c7a6759723d3137b120e371a319",
+    "solverPubkey": "a974d5a63cee37cfa701b70f395e99c3fcf15c4ca805a90ac50eccfe55f58d50"
+   },
+   {
+    "record": "roundtrip-open-1798763738598-54218-1-bob.json",
+    "swap": "arkade-swap-7ffaa98c02c7.json",
+    "client": "bob",
+    "solver": "alice",
+    "openId": "05dd6f54f083270461182a06403ecbe6a9fb8678158adc8adee9edb0b773b804",
+    "bidId": "54e5877e8d98412326d78c85ca3526ced03ccc0fd00872d2db744eb239b5d170",
+    "rfqId": "1c1fe5c87573d2b590ee9c803e8694b95ff59296b382a2c18487c6c4bc6bba8c",
+    "paymentHash": "7ffaa98c02c729e1b4533dbeaf9136bb7d45326e22c81ed9fb75f1fa58dcd608",
+    "base": [
+     {
+      "purpose": "approve",
+      "actor": "alice",
+      "usdcUnits": "163010",
+      "tx": "0xb3dd2defa7f168b512c91f916fce0c9ff777b58a6a81fd0d631c6ab900b3887b",
+      "block": 77866911,
+      "feeWei": "333081551613"
+     },
+     {
+      "purpose": "lock",
+      "actor": "alice",
+      "usdcUnits": "163010",
+      "tx": "0xc32d485281d0603c66dd83a8b30c1325cb8c20786b9cd0f06a96cff34921de3d",
+      "block": 77866912,
+      "feeWei": "473762113753"
+     },
+     {
+      "purpose": "claim",
+      "actor": "bob",
+      "usdcUnits": "163010",
+      "tx": "0x5135652e80e9d04f2fc46b18145719f2e1f5a711d6c72a1cf4d31e151965842b",
+      "block": 77867094,
+      "feeWei": "275463324855"
+     }
+    ],
+    "arkade": [
+     {
+      "purpose": "fund",
+      "actor": "bob",
+      "sats": 330,
+      "tx": "aa2a72a94f64d72742eb5345225c26bfad838c9b7bf431aa2fc2857bd31a83ea"
+     },
+     {
+      "purpose": "claim",
+      "actor": "alice",
+      "sats": 330,
+      "tx": "74e62c31daa5ecd51d79058a94102d7c4cc229066b0dd6fdd63ebaa8dd601c00"
+     }
+    ],
+    "requesterPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+    "solverPubkey": "f16cb845e1bd40a7fcc2be0d8488479fdb1e8c7a6759723d3137b120e371a319"
+   }
+  ]
+ },
+ "public": {
+  "relay": "wss://nos.lol",
+  "openWindows": [
+   [
+    1798763947,
+    1798763952
+   ],
+   [
+    1798763947,
+    1798763952
+   ]
+  ],
+  "bothLocksLiveAt": 77867930,
+  "rounds": [
+   {
+    "record": "roundtrip-open-1798763939854-57851-1-alice.json",
+    "swap": "arkade-swap-5391221cef70.json",
+    "client": "alice",
+    "solver": "bob",
+    "openId": "063aedd70c5a9f03579171395e2ee81743e694cfd06502f31b9f383922966996",
+    "bidId": "a1fb9fec8d0b5a0835eecad3de4abcaf4b4f2166284ae23322ea1ff967d3c1f4",
+    "rfqId": "68fa54ced63332569d6c8c35a47aac2ed258e23b78ee864853b00cdb127c4c65",
+    "paymentHash": "5391221cef70bfe3dbefe480ffd7f2f099c687a8f1cd8c55c880ee9215212aea",
+    "base": [
+     {
+      "purpose": "approve",
+      "actor": "bob",
+      "usdcUnits": "162779",
+      "tx": "0xfb05f23dd62e5d7d29139086240b835c3ace9a2c62cd955c872c2ebdd19aa201",
+      "block": 77867901,
+      "feeWei": "333124196511"
+     },
+     {
+      "purpose": "lock",
+      "actor": "bob",
+      "usdcUnits": "162779",
+      "tx": "0xb558f29d2055192cd2506abc765a580b5a47ac0aa88fc3fa4de61b0e185cde32",
+      "block": 77867903,
+      "feeWei": "576431350688"
+     },
+     {
+      "purpose": "claim",
+      "actor": "alice",
+      "usdcUnits": "162779",
+      "tx": "0xcbd5679778bf2a48073f997ad23e65a9fddcf001a2e756cb54c3728772c911e9",
+      "block": 77868085,
+      "feeWei": "301965198695"
+     }
+    ],
+    "arkade": [
+     {
+      "purpose": "fund",
+      "actor": "alice",
+      "sats": 330,
+      "tx": "19f08f68c6b4b730aebabd7b467f6445fe28161aa2212782bb7c6ae92d115fda"
+     },
+     {
+      "purpose": "claim",
+      "actor": "bob",
+      "sats": 330,
+      "tx": "2800c70dda4d5f80f6b8e22ac5c54f06500eb511e43ccce4d02f7d97b5f024c0"
+     }
+    ],
+    "requesterPubkey": "f16cb845e1bd40a7fcc2be0d8488479fdb1e8c7a6759723d3137b120e371a319",
+    "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732"
+   },
+   {
+    "record": "roundtrip-open-1798763940443-57852-1-bob.json",
+    "swap": "arkade-swap-b9ecd0992629.json",
+    "client": "bob",
+    "solver": "alice",
+    "openId": "c32ba9f5d68dd371fe5f8567dafdbcda1ca5d1acf4a8c23027823689e6eb3b1e",
+    "bidId": "7607e88c7b05733a2926cd51cadd5925c30bdea3b86a12895531f1f64d46e7a7",
+    "rfqId": "aba830b8107462c8ca999d5bb033ae52a83ea43e149c8ab4172a1f8ca2b0f3a0",
+    "paymentHash": "b9ecd0992629ed39fbdc8fef2ff0dad68e9ca001209b255003b00d83185605a7",
+    "base": [
+     {
+      "purpose": "approve",
+      "actor": "alice",
+      "usdcUnits": "162779",
+      "tx": "0xac27846be723a0363837ac6cfd9bd73bf87abf562b14e761a202893bb42928d4",
+      "block": 77867907,
+      "feeWei": "333124196511"
+     },
+     {
+      "purpose": "lock",
+      "actor": "alice",
+      "usdcUnits": "162779",
+      "tx": "0x628a5d97092685e4223ed45ccf4ba0869c99b88ee052d42c0e662bfe81c8baa2",
+      "block": 77867909,
+      "feeWei": "473831350688"
+     },
+     {
+      "purpose": "claim",
+      "actor": "bob",
+      "usdcUnits": "162779",
+      "tx": "0x7b309b180f64ef82499583418fd2294ccc105faf5d9105c6d2a38161ab6fd004",
+      "block": 77868091,
+      "feeWei": "275548713527"
+     }
+    ],
+    "arkade": [
+     {
+      "purpose": "fund",
+      "actor": "bob",
+      "sats": 330,
+      "tx": "b86d3879c65d1d4f553076728d5400ed26102dc71568f90eaf9b5127a18c3fd7"
+     },
+     {
+      "purpose": "claim",
+      "actor": "alice",
+      "sats": 330,
+      "tx": "78d04de3e34177be59efab3866e962f07b9cb98b2b2871a608418b424224cd85"
+     }
+    ],
+    "requesterPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+    "solverPubkey": "f16cb845e1bd40a7fcc2be0d8488479fdb1e8c7a6759723d3137b120e371a319"
+   }
+  ]
+ },
+ "independentBaseRead": {
+  "endpoint": "https://base-rpc.publicnode.com",
+  "method": "Rebuilt each key with v6 hashValues on the Lockup tuple. Each was live at the common block, clear at its Claim and still clear at the recheck block. The v6 Lockup filter over blocks 77866170 through 77866615 returned no events.",
+  "latest": 77869966,
+  "checks": [
+   {
+    "record": "roundtrip-open-1798763738580-54217-1-alice.json",
+    "hashValues": "0x244f9337035581204f40b9a708841d85e87682a5e296ca549ebda557ac2a6438"
+   },
+   {
+    "record": "roundtrip-open-1798763738598-54218-1-bob.json",
+    "hashValues": "0x1e2365884c72bfaedb4a92344b9b48239e2dbe0a0100da839439703176fd5e52"
+   },
+   {
+    "record": "roundtrip-open-1798763939854-57851-1-alice.json",
+    "hashValues": "0x9a3d3f2526ebb54f836235acd21c9a2d44713618fcfde88063e8d701acd20722"
+   },
+   {
+    "record": "roundtrip-open-1798763940443-57852-1-bob.json",
+    "hashValues": "0xbe585627bbd4c987ec2b56b9ece797767e398ca8f903d4a4e013c173049bd917"
+   }
+  ],
+  "silentWindowLockups": 0
+ },
+ "unanswered": {
+  "relay": "wss://nos.lol",
+  "client": "alice",
+  "pinnedSolver": "carol",
+  "sats": 330,
+  "mode": "--open --fund",
+  "records": [
+   "roundtrip-open-1798763638589-52466-1-alice.json",
+   "roundtrip-open-1798763675024-53099-1-alice.json"
+  ],
+  "outcome": "Both auctions reached bids_until with no bids and exited 1 before a directed quote or recovery note. There was no v6 key to query. The first client used separate module paths for the refusal class and reported a generic error. The repeat used the same module path and reported no eligible bid.",
+  "observations": [
+   {
+    "at": "2027-01-01T00:33:29.651Z",
+    "block": 77866170,
+    "notes": 23,
+    "swapProofs": 17,
+    "alice": {
+     "ethWei": "2243181628003092",
+     "usdcUnits": "1087988",
+     "allowance": "0",
+     "nonce": 40,
+     "pendingNonce": 40,
+     "solverSats": 1335,
+     "clientSats": 1335
+    },
+    "contractUnits": "0",
+    "sendRows": {
+     "alice": 6,
+     "bob": 8,
+     "carol": 1
+    }
+   },
+   {
+    "at": "2027-01-01T00:34:20.585Z",
+    "block": 77866425,
+    "notes": 23,
+    "swapProofs": 17,
+    "alice": {
+     "ethWei": "2243181628003092",
+     "usdcUnits": "1087988",
+     "allowance": "0",
+     "nonce": 40,
+     "pendingNonce": 40,
+     "solverSats": 1335,
+     "clientSats": 1335
+    },
+    "contractUnits": "0",
+    "sendRows": {
+     "alice": 6,
+     "bob": 8,
+     "carol": 1
+    }
+   },
+   {
+    "at": "2027-01-01T00:34:58.550Z",
+    "block": 77866615,
+    "notes": 23,
+    "swapProofs": 17,
+    "alice": {
+     "ethWei": "2243181628003092",
+     "usdcUnits": "1087988",
+     "allowance": "0",
+     "nonce": 40,
+     "pendingNonce": 40,
+     "solverSats": 1335,
+     "clientSats": 1335
+    },
+    "contractUnits": "0",
+    "sendRows": {
+     "alice": 6,
+     "bob": 8,
+     "carol": 1
+    }
+   }
+  ]
+ },
+ "capacity": {
+  "maxExposedSats": {
+   "alice": 100000,
+   "bob": 100000,
+   "carol": 1000
+  },
+  "measurement": "One-second read-only samples of the pinned EVM committedSats SQL with its send and receive nonterminal states. Only changes and the first sample of each run are listed. Bob carried a 335-sat funding_arkade row from refunded direct round 8.",
+  "localCommittedSats": [
+   {
+    "at": "2027-01-01T00:35:20.143Z",
+    "alice": 0,
+    "bob": 335,
+    "carol": 0
+   },
+   {
+    "at": "2027-01-01T00:35:25.172Z",
+    "alice": 0,
+    "bob": 335,
+    "carol": 335
+   },
+   {
+    "at": "2027-01-01T00:35:26.166Z",
+    "alice": 0,
+    "bob": 335,
+    "carol": 670
+   },
+   {
+    "at": "2027-01-01T00:35:51.251Z",
+    "alice": 330,
+    "bob": 335,
+    "carol": 1000
+   },
+   {
+    "at": "2027-01-01T00:37:06.411Z",
+    "alice": 0,
+    "bob": 335,
+    "carol": 1000
+   },
+   {
+    "at": "2027-01-01T00:37:08.410Z",
+    "alice": 0,
+    "bob": 335,
+    "carol": 670
+   }
+  ],
+  "publicCommittedSats": [
+   {
+    "at": "2027-01-01T00:38:51.216Z",
+    "alice": 0,
+    "bob": 335,
+    "carol": 670
+   },
+   {
+    "at": "2027-01-01T00:39:13.320Z",
+    "alice": 330,
+    "bob": 665,
+    "carol": 670
+   },
+   {
+    "at": "2027-01-01T00:40:25.463Z",
+    "alice": 330,
+    "bob": 335,
+    "carol": 670
+   },
+   {
+    "at": "2027-01-01T00:40:27.474Z",
+    "alice": 0,
+    "bob": 335,
+    "carol": 670
+   }
+  ],
+  "unusedDirectedQuotes": [
+   {
+    "client": "alice",
+    "openId": "93c8254b42cf4b1a6d134bc16b5071a0744d908b4a96d413f1dc78e14eb8db36",
+    "bidId": "7dd0523cd001fcaf66c187b9ba9171f8df714cfbbb36d0940ba058b5c5950eef",
+    "rfqId": "279c7bc70ac61ec6b4a59ba7fa9984fd27ad8643231e64516979f8789afd4ad1",
+    "sats": 335,
+    "bidUnits": "165466",
+    "quoteUnits": "165465",
+    "createdAt": 1798763724,
+    "validUntil": 1798764624,
+    "outcome": "worse_than_bid"
+   },
+   {
+    "client": "bob",
+    "openId": "51eb82849c80b48c63ca90a336ec5bf95743d232eb47ebe321c7fc5aa7862646",
+    "bidId": "3240b57824877c4d1863bdc669141a91b029aabeef187dd694206c544b52c544",
+    "rfqId": "aa713f3d0f0c7e7e8788be3f3aefded5d361911582bdce1015aaf124c939baa6",
+    "sats": 335,
+    "bidUnits": "165466",
+    "quoteUnits": "165466",
+    "createdAt": 1798763725,
+    "validUntil": 1798764625,
+    "outcome": "funding checks passed without --fund"
+   }
+  ],
+  "refused": {
+   "client": "bob",
+   "solver": "carol",
+   "mode": "--open without --fund",
+   "minimumUsdcUnits": "161386",
+   "openRfq": {
+    "relay": "ws://127.0.0.1:7777",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "bidsUntil": 1798763770,
+    "verifiedAt": 1798763770,
+    "client": {
+     "pubkey": "4d02e80d28ba7ba7dea12f9ea6af98622d0ed91144df576b6d5568d952fae775"
+    },
+    "open": {
+     "id": "d34d3f067c602859b16a7a9d5a2404e2dba80cc9f581f36b04d220b58e2181d3",
+     "created_at": 1798763765,
+     "tags": [
+      [
+       "t",
+       "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+      ]
+     ],
+     "payload": {
+      "v": 1,
+      "type": "rfq_open",
+      "open_id": "c7ecae12b7af8fe9b1c98032f2110c1a4778005d091b2949269e9e7dbdc3dd69",
+      "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "amount_side": "from",
+      "amount": "330",
+      "bids_until": 1798763770
+     },
+     "checks": {
+      "signed": true,
+      "kind": true,
+      "fresh_key_is_author": true,
+      "no_recipient": true,
+      "topic_is_pair": true,
+      "content_is_rfq_open": true,
+      "no_secret_fields": true
+     }
+    },
+    "bids": [
+     {
+      "id": "63464644f0c7d152fe65cc56cd05866bec06fc3bbec2d8475e7eaa01b1503d2e",
+      "solverPubkey": "a974d5a63cee37cfa701b70f395e99c3fcf15c4ca805a90ac50eccfe55f58d50",
+      "openId": "c7ecae12b7af8fe9b1c98032f2110c1a4778005d091b2949269e9e7dbdc3dd69",
+      "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "amountSide": "from",
+      "fromAmount": "330",
+      "toAmount": "163015",
+      "validUntil": 1798763800,
+      "best": true,
+      "cardVerified": true,
+      "checks": {
+       "signature": "ok",
+       "kind_24859": "ok",
+       "author_is_bid_solver": "ok",
+       "p_tag_is_client_author": "ok",
+       "e_tag_is_open_event": "ok",
+       "payload_matches_parse": "ok",
+       "valid_until": "ok",
+       "card": "ok",
+       "not_self": "ok",
+       "requested_solver": "ok",
+       "minimum": "ok"
+      }
+     },
+     {
+      "id": "4daf606131248af0a7b31ad43032ed58f31d404ab5101cbf61d38f07920e0ac2",
+      "solverPubkey": "f16cb845e1bd40a7fcc2be0d8488479fdb1e8c7a6759723d3137b120e371a319",
+      "openId": "c7ecae12b7af8fe9b1c98032f2110c1a4778005d091b2949269e9e7dbdc3dd69",
+      "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "amountSide": "from",
+      "fromAmount": "330",
+      "toAmount": "163015",
+      "validUntil": 1798763800,
+      "best": false,
+      "cardVerified": true,
+      "checks": {
+       "signature": "ok",
+       "kind_24859": "ok",
+       "author_is_bid_solver": "ok",
+       "p_tag_is_client_author": "ok",
+       "e_tag_is_open_event": "ok",
+       "payload_matches_parse": "ok",
+       "valid_until": "ok",
+       "card": "ok",
+       "not_self": "ok",
+       "requested_solver": "refused",
+       "minimum": "ok"
+      }
+     }
+    ],
+    "rankedBest": "63464644f0c7d152fe65cc56cd05866bec06fc3bbec2d8475e7eaa01b1503d2e",
+    "ok": true
+   },
+   "bidRefusal": {
+    "reason": "exposure_cap",
+    "rfqId": "845da513ed87a9037731852812aff042dbaba18f82a0642dc02ad7cfdf2c1302"
+   },
+   "clientExitCode": 1,
+   "during": {
+    "fundedRfqId": "6da7b0d4b93c23cf1cd7eb63bf1721b6b66d9282d35794adf3332225457ed140",
+    "committedSats": 1000,
+    "proposedSats": 330,
+    "requiredSats": 1330,
+    "lockReads": [
+     {
+      "block": 77866945,
+      "at": "2027-01-01T00:36:04.000Z",
+      "alice": true,
+      "bob": true,
+      "contractUnits": "326020"
+     },
+     {
+      "block": 77867068,
+      "at": "2027-01-01T00:36:29.000Z",
+      "alice": true,
+      "bob": true,
+      "contractUnits": "326020"
+     }
+    ]
+   },
+   "outcome": "No new row for the refused RFQ. Carol had four send rows both before and after the auction. The two unused quotes and the funded swap were unchanged. The two clients claimed their existing swaps."
+  },
+  "carolAfterClaim": {
+   "at": "2027-01-01T00:40:40.121Z",
+   "committedSats": 670,
+   "refundLocktime": 1799376134
+  },
+  "carolAtQuoteExpiry": [
+   {
+    "at": "2027-01-01T00:50:19.120Z",
+    "committedSats": 670,
+    "previewStates": [
+     "quoted",
+     "quoted"
+    ]
+   },
+   {
+    "at": "2027-01-01T00:50:25.192Z",
+    "committedSats": 335,
+    "previewStates": [
+     "refused",
+     "quoted"
+    ]
+   },
+   {
+    "at": "2027-01-01T00:50:26.203Z",
+    "committedSats": 0,
+    "previewStates": [
+     "refused",
+     "refused"
+    ]
+   }
+  ]
+ },
+ "reconciliation": {
+  "beforeBlock": 77866170,
+  "afterBlock": 77868323,
+  "beforeAndAfter": {
+   "alice": {
+    "nonce": [
+     40,
+     46
+    ],
+    "baseFeesWei": "2217627736115",
+    "usdcUnits": [
+     "1087988",
+     "1087988"
+    ],
+    "solverWalletSats": [
+     1335,
+     1335
+    ]
+   },
+   "bob": {
+    "nonce": [
+     42,
+     46
+    ],
+    "baseFeesWei": "1460567585581",
+    "usdcUnits": [
+     "149042",
+     "312052"
+    ],
+    "solverWalletSats": [
+     1324,
+     994
+    ]
+   },
+   "carol": {
+    "nonce": [
+     4,
+     6
+    ],
+    "baseFeesWei": "909440087287",
+    "usdcUnits": [
+     "342096",
+     "179086"
+    ],
+    "solverWalletSats": [
+     362,
+     692
+    ]
+   }
+  },
+  "contractUsdcUnitsAfter": "0",
+  "newNotes": 4,
+  "newSwapProofs": 4,
+  "refunds": []
+ },
+ "limits": "These are operator observations and receipt references. Raw sealed messages and private recovery notes are excluded. Both auctions used known peers on each relay. No independent discovery, concurrent receive, Bitcoin finality or larger load test. The public relay sees request metadata."
+}

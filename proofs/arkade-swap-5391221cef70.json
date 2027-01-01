@@ -1,0 +1,122 @@
+{
+ "what": "one real Arkade <-> EVM swap: arkade:BTC -> USDC on Base, both legs driven as one swap",
+ "agent": "alice",
+ "openRfq": {
+  "relay": "wss://nos.lol",
+  "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  "bidsUntil": 1798763952,
+  "verifiedAt": 1798763952,
+  "client": {
+   "pubkey": "4c35575c01688be650f7ec1dbb23a1b771d9f3e106c9c29522a06a387c981c0e"
+  },
+  "open": {
+   "id": "7f8b20a8973cbb61116f08273272399388a85288ba97e89e38457bacb04674fa",
+   "created_at": 1798763947,
+   "tags": [
+    [
+     "t",
+     "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+    ]
+   ],
+   "payload": {
+    "v": 1,
+    "type": "rfq_open",
+    "open_id": "063aedd70c5a9f03579171395e2ee81743e694cfd06502f31b9f383922966996",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amount_side": "from",
+    "amount": "330",
+    "bids_until": 1798763952
+   },
+   "checks": {
+    "signed": true,
+    "kind": true,
+    "fresh_key_is_author": true,
+    "no_recipient": true,
+    "topic_is_pair": true,
+    "content_is_rfq_open": true,
+    "no_secret_fields": true
+   }
+  },
+  "bids": [
+   {
+    "id": "a1fb9fec8d0b5a0835eecad3de4abcaf4b4f2166284ae23322ea1ff967d3c1f4",
+    "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+    "openId": "063aedd70c5a9f03579171395e2ee81743e694cfd06502f31b9f383922966996",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amountSide": "from",
+    "fromAmount": "330",
+    "toAmount": "162776",
+    "validUntil": 1798763982,
+    "best": true,
+    "cardVerified": true,
+    "checks": {
+     "signature": "ok",
+     "kind_24859": "ok",
+     "author_is_bid_solver": "ok",
+     "p_tag_is_client_author": "ok",
+     "e_tag_is_open_event": "ok",
+     "payload_matches_parse": "ok",
+     "valid_until": "ok",
+     "card": "ok",
+     "not_self": "ok",
+     "requested_solver": "ok",
+     "minimum": "ok"
+    }
+   },
+   {
+    "id": "173099b1aacad9b5adc860528857a5b8c570dab959f8f7ee0be5f5e7c868a175",
+    "solverPubkey": "f16cb845e1bd40a7fcc2be0d8488479fdb1e8c7a6759723d3137b120e371a319",
+    "openId": "063aedd70c5a9f03579171395e2ee81743e694cfd06502f31b9f383922966996",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amountSide": "from",
+    "fromAmount": "330",
+    "toAmount": "162776",
+    "validUntil": 1798763982,
+    "best": false,
+    "cardVerified": true,
+    "checks": {
+     "signature": "ok",
+     "kind_24859": "ok",
+     "author_is_bid_solver": "ok",
+     "p_tag_is_client_author": "ok",
+     "e_tag_is_open_event": "ok",
+     "payload_matches_parse": "ok",
+     "valid_until": "ok",
+     "card": "ok",
+     "not_self": "refused",
+     "requested_solver": "refused",
+     "minimum": "ok"
+    }
+   }
+  ],
+  "rankedBest": "a1fb9fec8d0b5a0835eecad3de4abcaf4b4f2166284ae23322ea1ff967d3c1f4",
+  "ok": true,
+  "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+  "minimum": "161172",
+  "rfqId": "68fa54ced63332569d6c8c35a47aac2ed258e23b78ee864853b00cdb127c4c65"
+ },
+ "rfqId": "68fa54ced63332569d6c8c35a47aac2ed258e23b78ee864853b00cdb127c4c65",
+ "paymentHash": "5391221cef70bfe3dbefe480ffd7f2f099c687a8f1cd8c55c880ee9215212aea",
+ "client": {
+  "arkade": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameekmf7z94s6xnymm0y7tw30ld9vqep6gzx52vxqr93tsag3mhcwjq4p0r0m",
+  "covenantAddress": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameekp6hcveyykesn8ptdh5xrnqe4ayfv4h7ax264s0cx56wjgkmfjneua4m4",
+  "pkScript": "5120d83abe199212d984ce15b6f430e60cd7a44b2b7f74cad560fc1a9a74916da653",
+  "fundTxid": "19f08f68c6b4b730aebabd7b467f6445fe28161aa2212782bb7c6ae92d115fda"
+ },
+ "solver": {
+  "pubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+  "evmRefundAddress": "0xce8a890f4abce10fcc8874171cd3f2956eed33fa"
+ },
+ "contract": {
+  "address": "0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B",
+  "version": 6
+ },
+ "amountSats": 330,
+ "amountTokenUnits": "162779",
+ "evmTimeoutBlock": 80288621,
+ "evmSwapKey": "0x9a3d3f2526ebb54f836235acd21c9a2d44713618fcfde88063e8d701acd20722",
+ "claimTx": "0xcbd5679778bf2a48073f997ad23e65a9fddcf001a2e756cb54c3728772c911e9",
+ "claimBlock": 77868085,
+ "note": "no preimage in this file: the recovery note in swaps/ holds it",
+ "at": "2027-01-01T00:40:27.448Z"
+}
