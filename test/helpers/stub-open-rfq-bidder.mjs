@@ -72,7 +72,7 @@ export async function startStubOpenRfqBidder({
   const ready = new Promise((resolve, reject) => {
     ws.once("open", () => ws.send(JSON.stringify(["REQ", "stub-open-rfq", { kinds: [OPEN_RFQ_KIND], "#t": [pair] }, { kinds: [RFQ_BID_KIND], "#p": [pubkey] }])));
     ws.once("error", reject);
-    ws.on("message", (data) => {
+    ws.on("message", async (data) => {
       let frame;
       try { frame = JSON.parse(String(data)); } catch { return; }
       if (frame[0] === "EOSE") return resolve();
@@ -82,8 +82,10 @@ export async function startStubOpenRfqBidder({
       if (answer && event.kind === RFQ_BID_KIND && tag(event, "p") === pubkey && verifyEvent(event)) {
         const key = getConversationKey(secretKey, event.pubkey);
         const request = JSON.parse(decrypt(event.content, key));
+        // A requester using this same identity also receives quotes here.
+        if (request.type !== "rfq_request") return;
         directed.push(request);
-        const payload = answer(request, pubkey);
+        const payload = await answer(request, pubkey);
         const reply = finalizeEvent({
           kind: RFQ_BID_KIND, created_at: Math.floor(Date.now() / 1000), tags: [["p", event.pubkey]],
           content: encrypt(JSON.stringify(payload), key),

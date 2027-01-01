@@ -353,8 +353,8 @@ step and the [later unattended runs and Base refunds](roundtrip-run.md#mainnet-e
 
 ## Remaining limits
 
-- Publication and read-back on a public relay do not demonstrate discovery or
-  matching by independent participants. Funded tests used local transport.
+- [Concurrent public-relay sends](open-rfq.md#two-requests-at-once) used known
+  solvers on one host. Discovery by independent participants remains unverified.
 - Arkade refunds and a live batch-funded receive through the new gate remain unverified.
 - The Nuri board has no Arkade adapter. Both clients share the pinned solver's
   covenant builder. Independent covenant verification remains open.

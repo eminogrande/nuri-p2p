@@ -1,0 +1,108 @@
+{
+ "round": 1,
+ "direction": "send",
+ "client": "alice",
+ "solver": "carol",
+ "status": "failed",
+ "preflight": {
+  "priceUnitsPerSat": 493.69019999999995,
+  "sendSats": 330,
+  "expectedUsdcUnits": 162917,
+  "receiveUnits": "165362",
+  "expectedCovenantSats": 334,
+  "usdcMarginBps": 200,
+  "receivePadBps": 150,
+  "baseFeePerGas": 5000000,
+  "lockGasEstEth": 0.000001954275,
+  "claimGasEstEth": 8.2152e-7
+ },
+ "balancesBefore": {
+  "alice": {
+   "evmEth": "0.002243181628003092",
+   "evmUsdcUnits": "1087988",
+   "arkadeClientViewSats": 1335,
+   "arkadeSolverViewSats": 1335
+  },
+  "bob": {
+   "evmEth": "0.000539850447567178",
+   "evmUsdcUnits": "149042",
+   "arkadeClientViewSats": 1324,
+   "arkadeSolverViewSats": 1324
+  },
+  "carol": {
+   "evmEth": "0.000058530416439961",
+   "evmUsdcUnits": "342096",
+   "arkadeClientViewSats": null,
+   "arkadeSolverViewSats": 362
+  }
+ },
+ "projectedBalances": {
+  "client": {
+   "clientView": 1005,
+   "solverView": 1335,
+   "usdc": 1250905,
+   "eth": 0.0022423601080030922
+  },
+  "solver": {
+   "clientView": 0,
+   "solverView": 692,
+   "usdc": 179179,
+   "eth": 0.000056576141439961
+  }
+ },
+ "projectedShortfall": [],
+ "clientEnv": {
+  "NURI_MIN_USDC_UNITS": "161287",
+  "SOLVER_NOSTR_PUBKEY": "a974d5a63cee37cfa701b70f395e99c3fcf15c4ca805a90ac50eccfe55f58d50",
+  "NOSTR_RELAY": "wss://nos.lol",
+  "SOLVER_CONFIG": "/root/nuri-p2p/swaps/solver-alice.config.json"
+ },
+ "clientLog": "<live repo>/swaps/roundtrip-logs/roundtrip-open-1798763675024-53099-1-alice.log",
+ "clientExitCode": 1,
+ "refusal": "FAILED: no eligible bid for the requested market, solver and minimum",
+ "openRfq": {
+  "relay": "wss://nos.lol",
+  "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  "bidsUntil": 1798763690,
+  "verifiedAt": 1798763690,
+  "client": {
+   "pubkey": "ba1b31c6d685f2d948452a16a5cbf34ac42fd241d5aba4ee6fb65a74ecab1791"
+  },
+  "open": {
+   "id": "20b526a927b2d9923d1c8e442f3b1673174e37750cd0a3fdb45be0491c70081d",
+   "created_at": 1798763685,
+   "tags": [
+    [
+     "t",
+     "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+    ]
+   ],
+   "payload": {
+    "v": 1,
+    "type": "rfq_open",
+    "open_id": "23e5ac1e12ec10f765ab65b4b6cbb9a77aa994d129d247afbb213d8d6791de2b",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amount_side": "from",
+    "amount": "330",
+    "bids_until": 1798763690
+   },
+   "checks": {
+    "signed": true,
+    "kind": true,
+    "fresh_key_is_author": true,
+    "no_recipient": true,
+    "topic_is_pair": true,
+    "content_is_rfq_open": true,
+    "no_secret_fields": true
+   }
+  },
+  "bids": [],
+  "rankedBest": null,
+  "ok": false
+ },
+ "lockLive": null,
+ "failure": {
+  "reason": "the client script exited 1: FAILED: no eligible bid for the requested market, solver and minimum",
+  "log": "<live repo>/swaps/roundtrip-logs/roundtrip-open-1798763675024-53099-1-alice.log"
+ }
+}
