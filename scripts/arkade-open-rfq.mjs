@@ -29,7 +29,14 @@ async function collect({ direction, amount, relay, minimum, ownKey, solver }) {
   const secretKey = generateSecretKey();
   const pubkey = getPublicKey(secretKey);
   const pair = pairs[direction];
-  const bidsUntil = now() + 5;
+  // Five seconds is enough on a loopback relay with a bidder in the same
+  // process. Over a public relay with a bidder on another machine the round
+  // trip alone can exceed it, so the window is configurable.
+  // The pinned SDK rejects a window above 30 s (windowMs <= 30000 and
+  // bidsUntil <= now + 31), so that is the hard ceiling for an auction.
+  const window = Number(process.env.NURI_OPEN_BIDS_SECONDS ?? '5')
+  if (!Number.isSafeInteger(window) || window < 1 || window > 30) refuse("invalid NURI_OPEN_BIDS_SECONDS (1..30)")
+  const bidsUntil = now() + window;
   const request = {
     openId: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex"),
     pair, amountSide: "from", amount, bidsUntil,
@@ -49,7 +56,7 @@ async function collect({ direction, amount, relay, minimum, ownKey, solver }) {
   let bids;
   try {
     bids = await collectOpenRfqBids(request, {
-      secretKey, relays: [relay], windowMs: 10000, pool,
+      secretKey, relays: [relay], windowMs: Math.min(30000, Math.max(10000, window * 1000)), pool,
       onBids(ranked) {
         for (const id of received.keys()) if (!ranked.some(b => b.id === id)) received.delete(id);
         if (ranked.some(b => b.id === current.id)) received.set(current.id, current);
