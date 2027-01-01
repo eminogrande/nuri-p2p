@@ -1,0 +1,1131 @@
+{
+  "what": "Read-only history of eight spent Arkade receive covenants. All eight were claimed offchain. No original outpoint became a batch leaf. Null means no settlement time or Bitcoin depth for that outpoint.",
+  "method": "Match public script, sats and spending arkTxid to the receive proof. Deltas start at indexer createdAt. Claim time uses the claim output at vout 0. BaseTime timestampMs() calls use block height as request id. Project future heights at 200 ms per block from the lock. GET requests sent Cache-Control: no-cache. Repeated identical responses share a body and list each HTTP Date in order.",
+  "controlOutpoint": "b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1:0",
+  "polls": [
+    {
+      "indexerDate": "Fri, 01 Jan 2027 00:00:21 GMT",
+      "bitcoinTip": 982538,
+      "controlConfirmations": 228
+    },
+    {
+      "indexerDate": "Fri, 01 Jan 2027 00:02:21 GMT",
+      "bitcoinTip": 982538,
+      "controlConfirmations": 228
+    },
+    {
+      "indexerDate": "Fri, 01 Jan 2027 00:05:21 GMT",
+      "bitcoinTip": 982538,
+      "controlConfirmations": 228
+    },
+    {
+      "indexerDate": "Fri, 01 Jan 2027 00:15:21 GMT",
+      "bitcoinTip": 982541,
+      "controlConfirmations": 231
+    }
+  ],
+  "payouts": [
+    {
+      "proof": "arkade-receive-de675ba3f6c8.json",
+      "outpoint": "3e13d2176162f4a8ffda8f0deb16a39330bb2098209a068a648906fb3c4f4e3b:0",
+      "baseLockBlock": 77349235,
+      "baseRefundBlock": 77449227,
+      "arkadeRefundLocktime": 1798673021,
+      "claimOutputAfterSeconds": 7,
+      "arkadeRefundAfterSeconds": 12524,
+      "baseRefundAfterMs": 19724000,
+      "baseRefundTimeProjected": false,
+      "settledAt": null,
+      "bitcoinConfirmations": null
+    },
+    {
+      "proof": "arkade-receive-ab3e279c30d1.json",
+      "outpoint": "6af4a7c4ff7efa79c5dc78e89b4aa2834992d43cda8cf776afe6310588d73926:0",
+      "baseLockBlock": 77740049,
+      "baseRefundBlock": 77840025,
+      "arkadeRefundLocktime": 1798751179,
+      "claimOutputAfterSeconds": 38,
+      "arkadeRefundAfterSeconds": 12762,
+      "baseRefundAfterMs": 19963600,
+      "baseRefundTimeProjected": false,
+      "settledAt": null,
+      "bitcoinConfirmations": null
+    },
+    {
+      "proof": "arkade-receive-7750410cbf07.json",
+      "outpoint": "89b542144d9104f65177762945f3731770394d50e2f44410b9940cb8df9fa6c8:0",
+      "baseLockBlock": 77740928,
+      "baseRefundBlock": 77840911,
+      "arkadeRefundLocktime": 1798751357,
+      "claimOutputAfterSeconds": 33,
+      "arkadeRefundAfterSeconds": 12765,
+      "baseRefundAfterMs": 19965800,
+      "baseRefundTimeProjected": false,
+      "settledAt": null,
+      "bitcoinConfirmations": null
+    },
+    {
+      "proof": "arkade-receive-521517ce548d.json",
+      "outpoint": "79b965d445185d35847e19b92f2471d41abeeade475708288b96c11954173cf7:0",
+      "baseLockBlock": 77744305,
+      "baseRefundBlock": 77844288,
+      "arkadeRefundLocktime": 1798752032,
+      "claimOutputAfterSeconds": 37,
+      "arkadeRefundAfterSeconds": 12763,
+      "baseRefundAfterMs": 19964200,
+      "baseRefundTimeProjected": false,
+      "settledAt": null,
+      "bitcoinConfirmations": null
+    },
+    {
+      "proof": "arkade-receive-0b4634ed3a20.json",
+      "outpoint": "53aae8f58469ae7bb5b57b76837416a8b565b3a17fb0466d86d49c484f5bb159:0",
+      "baseLockBlock": 77748384,
+      "baseRefundBlock": 77848364,
+      "arkadeRefundLocktime": 1798752848,
+      "claimOutputAfterSeconds": 39,
+      "arkadeRefundAfterSeconds": 12765,
+      "baseRefundAfterMs": 19965400,
+      "baseRefundTimeProjected": false,
+      "settledAt": null,
+      "bitcoinConfirmations": null
+    },
+    {
+      "proof": "arkade-receive-3bec1eea47b9.json",
+      "outpoint": "4ccea79089168a4f37b8efd5371d50bba1590ff617048e06b99fd3665a5f50c2:0",
+      "baseLockBlock": 77758819,
+      "baseRefundBlock": 77858782,
+      "arkadeRefundLocktime": 1798754931,
+      "claimOutputAfterSeconds": 35,
+      "arkadeRefundAfterSeconds": 12759,
+      "baseRefundAfterMs": 19960000,
+      "baseRefundTimeProjected": true,
+      "settledAt": null,
+      "bitcoinConfirmations": null
+    },
+    {
+      "proof": "arkade-receive-5f1038c51340.json",
+      "outpoint": "b23c1a9295d9eca377ac1524a834f3accd37e09114c15bc665cce2e68d06acda:0",
+      "baseLockBlock": 77835099,
+      "baseRefundBlock": 77935060,
+      "arkadeRefundLocktime": 1798770187,
+      "claimOutputAfterSeconds": 35,
+      "arkadeRefundAfterSeconds": 12760,
+      "baseRefundAfterMs": 19960600,
+      "baseRefundTimeProjected": true,
+      "settledAt": null,
+      "bitcoinConfirmations": null
+    },
+    {
+      "proof": "arkade-receive-e7af0eecd5c3.json",
+      "outpoint": "a8a14c78c53de252cb66fde4721541f2f06fbd05446592fd7e63a37edf893cfd:0",
+      "baseLockBlock": 77842845,
+      "baseRefundBlock": 77942808,
+      "arkadeRefundLocktime": 1798771736,
+      "claimOutputAfterSeconds": 35,
+      "arkadeRefundAfterSeconds": 12759,
+      "baseRefundAfterMs": 19960200,
+      "baseRefundTimeProjected": true,
+      "settledAt": null,
+      "bitcoinConfirmations": null
+    }
+  ],
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://arkade.computer/v1/indexer/vtxos?scripts=5120ed35164ac01e35d533690d7ec32f728f98f4cd503bf9c090a8aaa3a605534a48&scripts=51209c7310aa426133106a3a29dd1e20a5f08aaab5cb3f98f6efad9fe3bb1e815aec&scripts=512002ff45eee9d334bd9e76b8b97c0bb24061dd8e0a9da02986b5c86ab9295d22cc&scripts=512016db0f442c96008827e7d1d193c3005e96cf4120377414fd0ff7f0ce9dd75597&scripts=512088d8536b2e5864734e516aa61baa0e78cc62693ae57cf7a054b341e9f15b848e&scripts=5120c99f6a85caf4238f95e82e07968202d65ba4bc2220efac42191089de0fccdb9e&scripts=5120fdc850a960dfa3d41c7fda3898549c8c9ebe618d3cb406c866fb6e83f94cb670&scripts=5120ae965c18a2a00497eb8997ab1b5384c5715f24c3c3e6b4abb1e146fbccc9f004&page.index=1&page.size=20",
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:00:21 GMT"
+      ],
+      "body": {
+        "vtxos": [
+          {
+            "outpoint": {
+              "txid": "a8a14c78c53de252cb66fde4721541f2f06fbd05446592fd7e63a37edf893cfd",
+              "vout": 0
+            },
+            "createdAt": "1798758977",
+            "expiresAt": "1801228472",
+            "amount": "334",
+            "script": "5120ae965c18a2a00497eb8997ab1b5384c5715f24c3c3e6b4abb1e146fbccc9f004",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "1abfcaee8acd114cc15d4289876d3f9f49cbd0e4527a08b9fa08a791b572a8be",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "319ffe0e20ece370a87c3dee6a0c3dfbe4336afe89ee866e74fc9064c32698bb",
+            "assets": [],
+            "depth": 16
+          },
+          {
+            "outpoint": {
+              "txid": "b23c1a9295d9eca377ac1524a834f3accd37e09114c15bc665cce2e68d06acda",
+              "vout": 0
+            },
+            "createdAt": "1798757427",
+            "expiresAt": "1801228472",
+            "amount": "334",
+            "script": "512016db0f442c96008827e7d1d193c3005e96cf4120377414fd0ff7f0ce9dd75597",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "2a6f1ed816a6916a993b496b80b2e2d0f3fd8c12937aec633af76ea5286e0e94",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "1953e02cb614d7a57bc8fd7ea99838c2a12c992eac6f6236fe913c1a01243253",
+            "assets": [],
+            "depth": 14
+          },
+          {
+            "outpoint": {
+              "txid": "4ccea79089168a4f37b8efd5371d50bba1590ff617048e06b99fd3665a5f50c2",
+              "vout": 0
+            },
+            "createdAt": "1798742172",
+            "expiresAt": "1801228472",
+            "amount": "335",
+            "script": "51209c7310aa426133106a3a29dd1e20a5f08aaab5cb3f98f6efad9fe3bb1e815aec",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "bafa5961d066c96508b39e45c8cd1b16362fa048dced7c3ee5b66631bbbcb581",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "1b8e65c6baa55ce877674dec58e44dbd7a4f4578cf34d91e69b4686e83ac1dce",
+            "assets": [],
+            "depth": 11
+          },
+          {
+            "outpoint": {
+              "txid": "53aae8f58469ae7bb5b57b76837416a8b565b3a17fb0466d86d49c484f5bb159",
+              "vout": 0
+            },
+            "createdAt": "1798740083",
+            "expiresAt": "1801228472",
+            "amount": "335",
+            "script": "5120ed35164ac01e35d533690d7ec32f728f98f4cd503bf9c090a8aaa3a605534a48",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "6a896c2cd1f8a625b7f7fea1ed7f3074f2f9ef3e364811ac82e5d547085e190c",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "87196048a27a33084bc858002037fc7644354d173311a64ea4f8db075b41f05a",
+            "assets": [],
+            "depth": 9
+          },
+          {
+            "outpoint": {
+              "txid": "79b965d445185d35847e19b92f2471d41abeeade475708288b96c11954173cf7",
+              "vout": 0
+            },
+            "createdAt": "1798739269",
+            "expiresAt": "1801228472",
+            "amount": "330",
+            "script": "512002ff45eee9d334bd9e76b8b97c0bb24061dd8e0a9da02986b5c86ab9295d22cc",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "46ef0bf542f70c8250b8ff9630b98be9bc948caf0633598206925d4dde1ff570",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "e2d99fa84fcdb5d3cfb9da1ea2e38c73254f892c537e167f95528235dfb788fc",
+            "assets": [],
+            "depth": 7
+          },
+          {
+            "outpoint": {
+              "txid": "89b542144d9104f65177762945f3731770394d50e2f44410b9940cb8df9fa6c8",
+              "vout": 0
+            },
+            "createdAt": "1798738592",
+            "expiresAt": "1801228472",
+            "amount": "330",
+            "script": "512088d8536b2e5864734e516aa61baa0e78cc62693ae57cf7a054b341e9f15b848e",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "e48ead54342ca2a808560648e618b16d6c3638382c93578d8e71990541442492",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "92c7dcdf444f0c53475a6ac56f59c44103a7cbbde64fa2d7d98c7808b26f6e08",
+            "assets": [],
+            "depth": 7
+          },
+          {
+            "outpoint": {
+              "txid": "6af4a7c4ff7efa79c5dc78e89b4aa2834992d43cda8cf776afe6310588d73926",
+              "vout": 0
+            },
+            "createdAt": "1798738417",
+            "expiresAt": "1801228472",
+            "amount": "330",
+            "script": "5120c99f6a85caf4238f95e82e07968202d65ba4bc2220efac42191089de0fccdb9e",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "5415b4dd7b3c9604436183877df71d7d1423d2658168dfcc0142fc51b9903b75",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "3898f512e14e7c3c3144c51f570801c1fb97c295f8adedb6f00e052ff360f5d9",
+            "assets": [],
+            "depth": 5
+          },
+          {
+            "outpoint": {
+              "txid": "3e13d2176162f4a8ffda8f0deb16a39330bb2098209a068a648906fb3c4f4e3b",
+              "vout": 0
+            },
+            "createdAt": "1798660497",
+            "expiresAt": "1801228472",
+            "amount": "351",
+            "script": "5120fdc850a960dfa3d41c7fda3898549c8c9ebe618d3cb406c866fb6e83f94cb670",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "7feddd684248b22a3bb42cdb1b423b0d2313faf520698313938178bd296e7f21",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "65d4dd627538ae2590f0179cf64311116832da2fb9f3c753475e7234175543f3",
+            "assets": [],
+            "depth": 7
+          }
+        ],
+        "page": {
+          "current": 1,
+          "next": 1,
+          "total": 1
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "url": "https://arkade.computer/v1/indexer/vtxos?outpoints=87196048a27a33084bc858002037fc7644354d173311a64ea4f8db075b41f05a%3A0&outpoints=1b8e65c6baa55ce877674dec58e44dbd7a4f4578cf34d91e69b4686e83ac1dce%3A0&outpoints=e2d99fa84fcdb5d3cfb9da1ea2e38c73254f892c537e167f95528235dfb788fc%3A0&outpoints=1953e02cb614d7a57bc8fd7ea99838c2a12c992eac6f6236fe913c1a01243253%3A0&outpoints=92c7dcdf444f0c53475a6ac56f59c44103a7cbbde64fa2d7d98c7808b26f6e08%3A0&outpoints=3898f512e14e7c3c3144c51f570801c1fb97c295f8adedb6f00e052ff360f5d9%3A0&outpoints=65d4dd627538ae2590f0179cf64311116832da2fb9f3c753475e7234175543f3%3A0&outpoints=319ffe0e20ece370a87c3dee6a0c3dfbe4336afe89ee866e74fc9064c32698bb%3A0&page.index=1&page.size=20",
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:01:11 GMT",
+        "Fri, 01 Jan 2027 00:09:43 GMT",
+        "Fri, 01 Jan 2027 00:15:27 GMT"
+      ],
+      "body": {
+        "vtxos": [
+          {
+            "outpoint": {
+              "txid": "1953e02cb614d7a57bc8fd7ea99838c2a12c992eac6f6236fe913c1a01243253",
+              "vout": 0
+            },
+            "createdAt": "1798757462",
+            "expiresAt": "1801228472",
+            "amount": "334",
+            "script": "51203d139c6a3a8f10a92291817fbe086c34d664acaeb5fdb1d7ab7e7a9f8e3283c1",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": false,
+            "spentBy": "",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "",
+            "assets": [],
+            "depth": 15
+          },
+          {
+            "outpoint": {
+              "txid": "1b8e65c6baa55ce877674dec58e44dbd7a4f4578cf34d91e69b4686e83ac1dce",
+              "vout": 0
+            },
+            "createdAt": "1798742207",
+            "expiresAt": "1801228472",
+            "amount": "335",
+            "script": "5120db69f08b5868d326f6f2796e8bfed2b0190e9023514c300658ae1d44777c3a40",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "13c71b43ca8ef1e64da8ce781673f9e2f826ca97f41183567f30ee66232607b2",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "7c13e5a47f3898dc72c0086b8f997663e5b5f2ed9f56add044f712b985aeb8b3",
+            "assets": [],
+            "depth": 12
+          },
+          {
+            "outpoint": {
+              "txid": "319ffe0e20ece370a87c3dee6a0c3dfbe4336afe89ee866e74fc9064c32698bb",
+              "vout": 0
+            },
+            "createdAt": "1798759012",
+            "expiresAt": "1801228472",
+            "amount": "334",
+            "script": "5120db69f08b5868d326f6f2796e8bfed2b0190e9023514c300658ae1d44777c3a40",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": false,
+            "spentBy": "",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "",
+            "assets": [],
+            "depth": 17
+          },
+          {
+            "outpoint": {
+              "txid": "3898f512e14e7c3c3144c51f570801c1fb97c295f8adedb6f00e052ff360f5d9",
+              "vout": 0
+            },
+            "createdAt": "1798738455",
+            "expiresAt": "1801228472",
+            "amount": "330",
+            "script": "51203d139c6a3a8f10a92291817fbe086c34d664acaeb5fdb1d7ab7e7a9f8e3283c1",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "cdba8c98f0caa9b10aced0f2d55e6e8910490dd2cecac69932c0fc60b2124973",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "89b542144d9104f65177762945f3731770394d50e2f44410b9940cb8df9fa6c8",
+            "assets": [],
+            "depth": 6
+          },
+          {
+            "outpoint": {
+              "txid": "65d4dd627538ae2590f0179cf64311116832da2fb9f3c753475e7234175543f3",
+              "vout": 0
+            },
+            "createdAt": "1798660504",
+            "expiresAt": "1801228472",
+            "amount": "351",
+            "script": "5120db69f08b5868d326f6f2796e8bfed2b0190e9023514c300658ae1d44777c3a40",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "14a26256436a26c4482b254289204b9a0814f268f38e64003ad72e2f7aa80da2",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "7c13e5a47f3898dc72c0086b8f997663e5b5f2ed9f56add044f712b985aeb8b3",
+            "assets": [],
+            "depth": 8
+          },
+          {
+            "outpoint": {
+              "txid": "87196048a27a33084bc858002037fc7644354d173311a64ea4f8db075b41f05a",
+              "vout": 0
+            },
+            "createdAt": "1798740122",
+            "expiresAt": "1801228472",
+            "amount": "335",
+            "script": "51203d139c6a3a8f10a92291817fbe086c34d664acaeb5fdb1d7ab7e7a9f8e3283c1",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "741ef04ba5a7dc93810f3cddbbb0af718c03a64cee11a78176a7b9376f668cf0",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "4ccea79089168a4f37b8efd5371d50bba1590ff617048e06b99fd3665a5f50c2",
+            "assets": [],
+            "depth": 10
+          },
+          {
+            "outpoint": {
+              "txid": "92c7dcdf444f0c53475a6ac56f59c44103a7cbbde64fa2d7d98c7808b26f6e08",
+              "vout": 0
+            },
+            "createdAt": "1798738625",
+            "expiresAt": "1801228472",
+            "amount": "330",
+            "script": "5120db69f08b5868d326f6f2796e8bfed2b0190e9023514c300658ae1d44777c3a40",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": false,
+            "spentBy": "",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "",
+            "assets": [],
+            "depth": 8
+          },
+          {
+            "outpoint": {
+              "txid": "e2d99fa84fcdb5d3cfb9da1ea2e38c73254f892c537e167f95528235dfb788fc",
+              "vout": 0
+            },
+            "createdAt": "1798739306",
+            "expiresAt": "1801228472",
+            "amount": "330",
+            "script": "51203d139c6a3a8f10a92291817fbe086c34d664acaeb5fdb1d7ab7e7a9f8e3283c1",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": false,
+            "spentBy": "",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "",
+            "assets": [],
+            "depth": 8
+          }
+        ],
+        "page": {
+          "current": 1,
+          "next": 1,
+          "total": 1
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "url": "https://arkade.computer/v1/indexer/vtxos?outpoints=53aae8f58469ae7bb5b57b76837416a8b565b3a17fb0466d86d49c484f5bb159%3A0&outpoints=4ccea79089168a4f37b8efd5371d50bba1590ff617048e06b99fd3665a5f50c2%3A0&outpoints=79b965d445185d35847e19b92f2471d41abeeade475708288b96c11954173cf7%3A0&outpoints=b23c1a9295d9eca377ac1524a834f3accd37e09114c15bc665cce2e68d06acda%3A0&outpoints=89b542144d9104f65177762945f3731770394d50e2f44410b9940cb8df9fa6c8%3A0&outpoints=6af4a7c4ff7efa79c5dc78e89b4aa2834992d43cda8cf776afe6310588d73926%3A0&outpoints=3e13d2176162f4a8ffda8f0deb16a39330bb2098209a068a648906fb3c4f4e3b%3A0&outpoints=a8a14c78c53de252cb66fde4721541f2f06fbd05446592fd7e63a37edf893cfd%3A0&outpoints=b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1%3A0&page.index=1&page.size=20",
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:00:21 GMT",
+        "Fri, 01 Jan 2027 00:02:21 GMT",
+        "Fri, 01 Jan 2027 00:05:21 GMT",
+        "Fri, 01 Jan 2027 00:15:21 GMT"
+      ],
+      "body": {
+        "vtxos": [
+          {
+            "outpoint": {
+              "txid": "3e13d2176162f4a8ffda8f0deb16a39330bb2098209a068a648906fb3c4f4e3b",
+              "vout": 0
+            },
+            "createdAt": "1798660497",
+            "expiresAt": "1801228472",
+            "amount": "351",
+            "script": "5120fdc850a960dfa3d41c7fda3898549c8c9ebe618d3cb406c866fb6e83f94cb670",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "7feddd684248b22a3bb42cdb1b423b0d2313faf520698313938178bd296e7f21",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "65d4dd627538ae2590f0179cf64311116832da2fb9f3c753475e7234175543f3",
+            "assets": [],
+            "depth": 7
+          },
+          {
+            "outpoint": {
+              "txid": "4ccea79089168a4f37b8efd5371d50bba1590ff617048e06b99fd3665a5f50c2",
+              "vout": 0
+            },
+            "createdAt": "1798742172",
+            "expiresAt": "1801228472",
+            "amount": "335",
+            "script": "51209c7310aa426133106a3a29dd1e20a5f08aaab5cb3f98f6efad9fe3bb1e815aec",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "bafa5961d066c96508b39e45c8cd1b16362fa048dced7c3ee5b66631bbbcb581",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "1b8e65c6baa55ce877674dec58e44dbd7a4f4578cf34d91e69b4686e83ac1dce",
+            "assets": [],
+            "depth": 11
+          },
+          {
+            "outpoint": {
+              "txid": "53aae8f58469ae7bb5b57b76837416a8b565b3a17fb0466d86d49c484f5bb159",
+              "vout": 0
+            },
+            "createdAt": "1798740083",
+            "expiresAt": "1801228472",
+            "amount": "335",
+            "script": "5120ed35164ac01e35d533690d7ec32f728f98f4cd503bf9c090a8aaa3a605534a48",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "6a896c2cd1f8a625b7f7fea1ed7f3074f2f9ef3e364811ac82e5d547085e190c",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "87196048a27a33084bc858002037fc7644354d173311a64ea4f8db075b41f05a",
+            "assets": [],
+            "depth": 9
+          },
+          {
+            "outpoint": {
+              "txid": "6af4a7c4ff7efa79c5dc78e89b4aa2834992d43cda8cf776afe6310588d73926",
+              "vout": 0
+            },
+            "createdAt": "1798738417",
+            "expiresAt": "1801228472",
+            "amount": "330",
+            "script": "5120c99f6a85caf4238f95e82e07968202d65ba4bc2220efac42191089de0fccdb9e",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "5415b4dd7b3c9604436183877df71d7d1423d2658168dfcc0142fc51b9903b75",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "3898f512e14e7c3c3144c51f570801c1fb97c295f8adedb6f00e052ff360f5d9",
+            "assets": [],
+            "depth": 5
+          },
+          {
+            "outpoint": {
+              "txid": "79b965d445185d35847e19b92f2471d41abeeade475708288b96c11954173cf7",
+              "vout": 0
+            },
+            "createdAt": "1798739269",
+            "expiresAt": "1801228472",
+            "amount": "330",
+            "script": "512002ff45eee9d334bd9e76b8b97c0bb24061dd8e0a9da02986b5c86ab9295d22cc",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "46ef0bf542f70c8250b8ff9630b98be9bc948caf0633598206925d4dde1ff570",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "e2d99fa84fcdb5d3cfb9da1ea2e38c73254f892c537e167f95528235dfb788fc",
+            "assets": [],
+            "depth": 7
+          },
+          {
+            "outpoint": {
+              "txid": "89b542144d9104f65177762945f3731770394d50e2f44410b9940cb8df9fa6c8",
+              "vout": 0
+            },
+            "createdAt": "1798738592",
+            "expiresAt": "1801228472",
+            "amount": "330",
+            "script": "512088d8536b2e5864734e516aa61baa0e78cc62693ae57cf7a054b341e9f15b848e",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "e48ead54342ca2a808560648e618b16d6c3638382c93578d8e71990541442492",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "92c7dcdf444f0c53475a6ac56f59c44103a7cbbde64fa2d7d98c7808b26f6e08",
+            "assets": [],
+            "depth": 7
+          },
+          {
+            "outpoint": {
+              "txid": "a8a14c78c53de252cb66fde4721541f2f06fbd05446592fd7e63a37edf893cfd",
+              "vout": 0
+            },
+            "createdAt": "1798758977",
+            "expiresAt": "1801228472",
+            "amount": "334",
+            "script": "5120ae965c18a2a00497eb8997ab1b5384c5715f24c3c3e6b4abb1e146fbccc9f004",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "1abfcaee8acd114cc15d4289876d3f9f49cbd0e4527a08b9fa08a791b572a8be",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "319ffe0e20ece370a87c3dee6a0c3dfbe4336afe89ee866e74fc9064c32698bb",
+            "assets": [],
+            "depth": 16
+          },
+          {
+            "outpoint": {
+              "txid": "b23c1a9295d9eca377ac1524a834f3accd37e09114c15bc665cce2e68d06acda",
+              "vout": 0
+            },
+            "createdAt": "1798757427",
+            "expiresAt": "1801228472",
+            "amount": "334",
+            "script": "512016db0f442c96008827e7d1d193c3005e96cf4120377414fd0ff7f0ce9dd75597",
+            "isPreconfirmed": true,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "2a6f1ed816a6916a993b496b80b2e2d0f3fd8c12937aec633af76ea5286e0e94",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "1953e02cb614d7a57bc8fd7ea99838c2a12c992eac6f6236fe913c1a01243253",
+            "assets": [],
+            "depth": 14
+          },
+          {
+            "outpoint": {
+              "txid": "b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1",
+              "vout": 0
+            },
+            "createdAt": "1798636216",
+            "expiresAt": "1801228472",
+            "amount": "3600",
+            "script": "5120db69f08b5868d326f6f2796e8bfed2b0190e9023514c300658ae1d44777c3a40",
+            "isPreconfirmed": false,
+            "isSwept": false,
+            "isUnrolled": false,
+            "isSpent": true,
+            "spentBy": "dd7f5fb3f5700240c9b31c02da9a117a2fd2e12acfca4b0fa0e710986432299f",
+            "commitmentTxids": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ],
+            "settledBy": "",
+            "arkTxid": "d822c940803dfde233eb77852006dfca477304bb388ec219c3cbe2cf355c96a0",
+            "assets": [],
+            "depth": 0
+          }
+        ],
+        "page": {
+          "current": 1,
+          "next": 1,
+          "total": 1
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "url": "https://mempool.arkade.sh/api/tx/f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829/status",
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:00:22 GMT",
+        "Fri, 01 Jan 2027 00:02:21 GMT",
+        "Fri, 01 Jan 2027 00:05:21 GMT",
+        "Fri, 01 Jan 2027 00:15:22 GMT"
+      ],
+      "body": {
+        "confirmed": true,
+        "block_height": 982311,
+        "block_hash": "000000000000000000015e55138a40abff33aa4bf95a2a0f41ddc88d96fe5c14",
+        "block_time": 1798636551
+      }
+    },
+    {
+      "method": "GET",
+      "url": "https://mempool.arkade.sh/api/block-height/982311",
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:00:23 GMT",
+        "Fri, 01 Jan 2027 00:02:21 GMT",
+        "Fri, 01 Jan 2027 00:05:22 GMT",
+        "Fri, 01 Jan 2027 00:15:22 GMT"
+      ],
+      "body": "000000000000000000015e55138a40abff33aa4bf95a2a0f41ddc88d96fe5c14"
+    },
+    {
+      "method": "GET",
+      "url": "https://mempool.arkade.sh/api/blocks/tip/height",
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:00:23 GMT",
+        "Fri, 01 Jan 2027 00:02:22 GMT",
+        "Fri, 01 Jan 2027 00:05:22 GMT"
+      ],
+      "body": "982538"
+    },
+    {
+      "method": "GET",
+      "url": "https://mempool.arkade.sh/api/blocks/tip/height",
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:15:23 GMT"
+      ],
+      "body": "982541"
+    },
+    {
+      "method": "GET",
+      "url": "https://arkade.computer/v1/indexer/commitmentTx/f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829",
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:01:12 GMT"
+      ],
+      "body": {
+        "startedAt": "1798636201",
+        "endedAt": "1798636216",
+        "batches": {
+          "0": {
+            "totalOutputAmount": "3600",
+            "totalOutputVtxos": 1,
+            "expiresAt": "1801228472",
+            "swept": false
+          }
+        },
+        "totalInputAmount": "0",
+        "totalInputVtxos": 0,
+        "totalOutputAmount": "3600",
+        "totalOutputVtxos": 1
+      }
+    },
+    {
+      "method": "GET",
+      "url": "https://arkade.computer/v1/indexer/batch/f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829/0/tree/leaves?page.index=1&page.size=2",
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:01:12 GMT"
+      ],
+      "body": {
+        "leaves": [
+          {
+            "txid": "b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1",
+            "vout": 0
+          }
+        ],
+        "page": {
+          "current": 1,
+          "next": 1,
+          "total": 1
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "url": "https://arkade.computer/v1/indexer/vtxo/b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1/0/chain",
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:01:12 GMT"
+      ],
+      "body": {
+        "chain": [
+          {
+            "txid": "b31e362b0040255adfa4e8d7ac3e46ae062e5ab2fe3a6c77277de2e6671a93b1",
+            "expiresAt": "1801228472",
+            "type": "INDEXER_CHAINED_TX_TYPE_TREE",
+            "spends": [
+              "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829"
+            ]
+          },
+          {
+            "txid": "f1d517f9418f10ae3c74a290e562195b4b8b3feb3fee3ec187cf18e6e4a33829",
+            "expiresAt": "1801228472",
+            "type": "INDEXER_CHAINED_TX_TYPE_COMMITMENT",
+            "spends": []
+          }
+        ],
+        "page": null,
+        "authToken": "",
+        "nextPageToken": ""
+      }
+    },
+    {
+      "method": "POST",
+      "url": "https://base-rpc.publicnode.com",
+      "request": [
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_chainId",
+          "params": [],
+          "id": 1
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_blockNumber",
+          "params": [],
+          "id": 2
+        }
+      ],
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:03:19 GMT"
+      ],
+      "body": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": "0x2105"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "result": "0x4a40160"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "url": "https://base-rpc.publicnode.com",
+      "request": [
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x49c4173"
+          ],
+          "id": 77349235
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x49dc80b"
+          ],
+          "id": 77449227
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x4a23811"
+          ],
+          "id": 77740049
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x4a23b80"
+          ],
+          "id": 77740928
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x4a248b1"
+          ],
+          "id": 77744305
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x4a258a0"
+          ],
+          "id": 77748384
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x4a28163"
+          ],
+          "id": 77758819
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x4a3ab5b"
+          ],
+          "id": 77835099
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x4a3be99"
+          ],
+          "id": 77840025
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x4a3c20f"
+          ],
+          "id": 77840911
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x4a3c99d"
+          ],
+          "id": 77842845
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x4a3cf40"
+          ],
+          "id": 77844288
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x4200000000000000000000000000000000000030",
+              "data": "0x5745a677"
+            },
+            "0x4a3df2c"
+          ],
+          "id": 77848364
+        }
+      ],
+      "status": 200,
+      "dates": [
+        "Fri, 01 Jan 2027 00:03:19 GMT"
+      ],
+      "body": [
+        {
+          "jsonrpc": "2.0",
+          "id": 77349235,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2c880ee88"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77449227,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2c9b21548"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77740049,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2cd2999f8"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77740928,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2cd2c48b0"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77744305,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2cd3696f8"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77748384,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2cd4309b0"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77758819,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2cd62e208"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77835099,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2ce4babc8"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77840025,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2ce5ab438"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77840911,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2ce5d6868"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77842845,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2ce634f58"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77844288,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2ce67b6b0"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 77848364,
+          "result": "0x000000000000000000000000000000000000000000000000000001a2ce742710"
+        }
+      ]
+    }
+  ]
+}

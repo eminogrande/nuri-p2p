@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { swapKey } from "../src/evm-htlc.mjs";
 
 // Exercise the real config reader without using any installed solver files.
 const configs = mkdtempSync(join(tmpdir(), "arkade-config-"));
@@ -27,7 +28,7 @@ function run(client, scenario, dir, ...args) {
     "scripts/arkade-" + client + ".mjs", ...args], { env, encoding: "utf8", timeout: 10000 });
   const log = result.stdout + result.stderr;
   const success = ["complete", "mapping-latest", "phase", "interrupted", "send-lag", "override-config",
-    "nonce-zero", "nonce-mixed", "bitcoin-at", "bitcoin-above"].includes(scenario);
+    "nonce-zero", "nonce-mixed", "bitcoin-at", "bitcoin-above", "bitcoin-replacement"].includes(scenario);
   assert.equal(result.status, success ? 0 : scenario === "mapping-zero" ? 4 : 1, log.slice(-1300));
   assert.doesNotMatch(log, /provider-marker|signed-marker|unexpected nonce at signer/);
   return log;
@@ -262,6 +263,42 @@ test("receive claims at or above the Bitcoin minimum and publishes the exact com
     assert.deepEqual(proof, { txid: "22".repeat(32), vout: 7, isPreconfirmed: false, arkadeChainDepth: 0,
       waived: false, commitmentTxid: "44".repeat(32), blockHeight: 100, blockHash: "55".repeat(32),
       tipHeight: 99 + depth, bitcoinConfirmations: depth, minBitcoinConfirmations: 2 });
+  }
+});
+
+test("receive observes a new batch leaf afresh and can claim at the last scheduled poll", t => {
+  const log = run("receive", "bitcoin-replacement", notes(t));
+  assert.match(log, /indexer preconfirmed 30[\s\S]*indexer batch 50/);
+  assert.equal(log.match(/batch check \d+/)?.[0], "batch check 80");
+  assert.match(log, /batch check 895\nfinal payout read\nWALLET claim-arkade saved/);
+  const proof = finality(log);
+  assert.equal(proof.txid, "22".repeat(32));
+  assert.equal(proof.vout, 7);
+  assert.equal(proof.commitmentTxid, "44".repeat(32));
+  assert.equal(proof.bitcoinConfirmations, 2);
+  assert.equal(proof.waived, false);
+});
+
+test("late Bitcoin depth, expiring leaves and persistent preconfirmation preserve the Base refund path", t => {
+  for (const [scenario, evidence] of [
+    ["bitcoin-replacement-late", /batch check 895[\s\S]*payout unproven, retain the note/],
+    ["bitcoin-replacement-expiring", /indexer batch 50[\s\S]*unusable Arkade payout expiry/],
+    ["bitcoin-late-preconfirmed", /indexer preconfirmed 895[\s\S]*payout unproven, retain the note/],
+    ["bitcoin-preconfirmed", /preconfirmed Arkade payout has no Bitcoin settlement, retain the note/],
+  ]) {
+    const dir = notes(t);
+    const log = run("receive", scenario, dir);
+    assert.match(log, evidence);
+    assert.deepEqual(log.match(/WALLET .*/g), ["WALLET approve saved", "WALLET lock saved"]);
+    assert.doesNotMatch(log, /proof finality|secret is now public/);
+    const note = JSON.parse(readFileSync(join(dir, readdirSync(dir)[0])));
+    assert.equal(note.claimArkTxid, undefined);
+    assert.equal(note.evmTimeoutBlock, 78100000);
+    assert.equal(note.evmRefundAddress, "0x" + "11".repeat(20));
+    assert.equal(swapKey({
+      preimageHash: "0x" + note.paymentHash, amount: BigInt(note.evmAmount), token: note.token,
+      claimAddress: note.evmClaimAddress, refundAddress: note.evmRefundAddress, timelock: note.evmTimeoutBlock,
+    }, 6), note.evmSwapKey);
   }
 });
 
