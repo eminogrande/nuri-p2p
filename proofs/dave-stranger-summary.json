@@ -155,18 +155,57 @@
       "fail": 0,
       "skip": 0
     },
-    "note": "The client and open-RFQ driver tests use 10s child-process timeouts with polling loops and are timing-sensitive. Under heavy machine load (this box reached loadavg ~80 from an unrelated process) they can exceed the timeout and flake. This was verified NOT to be a regression: with my changes stashed, the baseline driver suite also failed (11/13), and my branch scored 12/13. Clean runs (lower load): focused 107/107, full 202/204 (2 signet), Forge 10/10."
+    "note": "The client and open-RFQ driver tests use 10s child-process timeouts with polling loops and are timing-sensitive. Under heavy machine load (this box reached loadavg ~80 from an unrelated process) they can exceed the timeout and flake. This was verified NOT to be a regression: with my changes stashed, the baseline driver suite also failed (11/13), and my branch scored 12/13. Clean runs (lower load): focused 107/107, full 202/204 (2 signet), Forge 10/10. Re-verified after PR #33 (configurable bidding window) was merged."
   },
   "rounds": {
-    "round1_daveAnswersAlice": "BLOCKED — requires alice on the other host to post a funded open request on nos.lol pinning dave. dave's bidder was live and ready for ~45 min; no request arrived.",
-    "round2_davePostsOtherAnswers": "BLOCKED — dave posted an open request on nos.lol; none of alice/bob/carol bid (only dave's own self-bid, excluded). Requires at least one of the other host's agents to bid on nos.lol."
+    "round1_daveAnswersAlice": {
+      "status": "SETTLED",
+      "direction": "send",
+      "client": "alice",
+      "solver": "dave",
+      "relay": "wss://nos.lol",
+      "paymentHash": "6d65324084c599e084bd7f8efc881b5f0ba0a0a32a4ae0066e3b494b402a29e9",
+      "daveBaseLockTx": "0x516c700a62271ebd438cb01521793a1146a09d2673d3c1def7ec8f30dee3ed38",
+      "daveArkadeClaimTxid": "43e3d4b01dedd66ee2c148beacf69fb51d7e7088f9fd3233c3ab5bcf92f31e0e",
+      "aliceCovenantFundingTxid": "255381092a1215c1d6364685abd171f5051ee15ecfb15f5518ade04aca8b05c4",
+      "aliceBaseClaimTx": "0xe360460131b7af555aecbb4a24414c3622703a00b88e0c2625a9fdbb18a6e572",
+      "clientProof": "proofs/arkade-swap-6d65324084c5.json (alice side)",
+      "daveSideRecord": "proofs/roundtrip-open-dave-round1-solver.json",
+      "note": "first attempt got a valid bid then a directed quote 4 units worse; alice refused with worse_than_bid before funding. Fresh auction settled."
+    },
+    "round2_davePostsOtherAnswers": {
+      "status": "SETTLED",
+      "direction": "send",
+      "client": "dave",
+      "solver": "bob (807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732)",
+      "relay": "wss://nos.lol",
+      "openEventId": "cc397de4709693838e66480e7476e17641ff6a8924231e43b4b6614157bbe283",
+      "openId": "7c5c5c88f4f110430b2eb378795e703f75f2511e4703fcb1625ebb5ad6a2ca72",
+      "selectedBid": "86ed30e7d9db2f1275b587a804e0f891f0208b3d2bbdbf021ebc6d71f41a99a7 (163145 units, all 11 checks ok, card verified)",
+      "directedQuote": "163265 units for 330 sats (120 units better than the bid)",
+      "paymentHash": "722260985fd455140e93e14dffd6760a316ef964b7aaf7fe33d599ee2b4779a2",
+      "swapKey": "0x6079fcf7f1476f664bf4219b873ab2db63f25a2b8e26ed9c340e337dab194f30",
+      "daveArkadeCovenantFundingTxid": "0774fe20ddf7681680a6bdb520dd32614c52e0ac7850253d7d7fe771602d47c5",
+      "bobBaseLockTx": "0x309c72895ea30d79b5e4dc7ff7d387f414aa7fec33e33e30c4c20fc086193826 (block 78064813)",
+      "daveBaseClaimTx": "0x469832a167dd93f4128bc17cd6b2a2e48ee98cc849f893c7552bcbba5902815d (block 78065020, status 1, 0.163265 USDC received)",
+      "clientProof": "proofs/arkade-swap-722260985fd4.json",
+      "daveSideRecord": "proofs/roundtrip-open-dave-round2.json"
+    }
   },
   "guideGapsFixed": [
     "Hardcoded /root/nuri-p2p and /root/arkade-solver paths and env -i HOME=/root block a non-root stranger; added scripts/arkade-install.mjs to rewrite the repo root into the installed clients, sources keep /root default for tests.",
     "--agent only accepted alice/bob; added NURI_AGENT_ROLES JSON merge so a stranger selects their own identity+EVM key.",
     "requestOpenQuote read /root/nuri-p2p/swaps/arkade.json unconditionally; now honours NURI_REPO.",
     "pnpm pin 10.25.0 not enforced in the stranger path; added corepack prepare step.",
-    "Foundry / forge test (10 tests) never mentioned; added foundryup + git submodule update steps."
+    "Foundry / forge test (10 tests) never mentioned; added foundryup + git submodule update steps.",
+    "Round-1 failure cause on my side: my agent session kills its process group at turn end, so a nohup bidder died before alice posted. Fixed with a systemd user service (Linger=yes)."
   ],
-  "at": "2027-01-01T09:03:04.718Z"
+  "at": "2027-01-01T11:38:48.079Z",
+  "stillUnverified": [
+    "Bitcoin settlement on the Arkade leg (impossible with the pinned solver, issue #27); the receive waiver is unchanged.",
+    "The receive direction across machines (only send was exercised in both rounds).",
+    "Independent discovery: a stranger still has to be told the relay; no card of a stranger was found on nos.lol at read time.",
+    "The 2 signet tests in test/btc.test.mjs, pending a reachable mempool.space signet endpoint from this network.",
+    "Auction timing: a market tick between bid and directed quote makes a cross-machine auction fail with worse_than_bid (seen once in round 1). Fail-closed, but it costs a fresh auction."
+  ]
 }
