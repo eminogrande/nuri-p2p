@@ -61,7 +61,8 @@ export function writeFileSync(path, data) {
 let identity;
 if (process.env.TEST_OPEN) {
   const { getPublicKey, generateSecretKey } = await import("nostr-tools/pure");
-  const secretKey = generateSecretKey();
+  // The relay test can give its bidder the same synthetic identity.
+  const secretKey = process.env.TEST_ACTOR ? new Uint8Array(32).fill(Number(process.env.TEST_ACTOR)) : generateSecretKey();
   identity = { secretKey, pubkey: getPublicKey(secretKey) };
 }
 export const deriveNostrIdentity = () => identity ?? externalError();
@@ -148,9 +149,11 @@ export const openContext = async () => ({
   identity: { xOnlyPublicKey: () => getBytes("0x" + (identity?.pubkey ?? key)) }, unilateralDelays: {},
   wallet: { indexerProvider: { serverUrl: "https://indexer.invalid/" }, onchainProvider: { baseUrl: "https://bitcoin.invalid/api" },
     arkServerPublicKey: getBytes("0x" + key), getAddress: () => "local", getBalance: () => ({ available: 500 }),
-    send({ address, amount }) {
+    async send({ address, amount }) {
       if (address !== savedNote().covenantAddress || amount !== 500) externalError();
-      event("fund"); funded = true; return "test-id";
+      event("fund"); funded = true;
+      if (process.env.TEST_PAUSE_FUNDED) await new Promise(resolve => process.stdin.once("data", resolve));
+      return "test-id";
     } },
 });
 export const ArkAddress = { decode: () => ({ pkScript: getBytes("0x" + script) }) };

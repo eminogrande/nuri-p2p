@@ -6,7 +6,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, writeFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -110,7 +110,7 @@ test("N4: without a bidder the driver fails instead of passing vacuously", pinne
 
 // Use the actual SDK request builders, real NIP-44 transport, both real client
 // scripts and simulated wallets/RPC. Only the test loader can provide spenders.
-function runClient(t, direction, scenario, url, overrides = {}, fund = true) {
+function runClient(t, direction, scenario, url, overrides = {}, fund = true, onFunded) {
   const receive = direction === "receive";
   const dir = mkdtempSync(join(tmpdir(), "open-rfq-"));
   const file = join(dir, "identity.json");
@@ -119,6 +119,7 @@ function runClient(t, direction, scenario, url, overrides = {}, fund = true) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const env = {
     TEST_NOTES: notes, TEST_SCENARIO: scenario, TEST_OPEN: "1",
+    ...(onFunded && { TEST_PAUSE_FUNDED: "1" }),
     NURI_ARKADE_FILE: file, ARKADE_SOLVER_DIR: SOLVER_CHECKOUT, NOSTR_RELAY: url,
     NURI_MIN_SATS: "345", NURI_MIN_USDC_UNITS: "150000", NURI_ORDER_MARGIN_SECONDS: "7200",
     NURI_ACCEPT_SPENDABLE_AND_AGED_ARKADE: "1", ...overrides,
@@ -128,10 +129,39 @@ function runClient(t, direction, scenario, url, overrides = {}, fund = true) {
       "scripts/arkade-" + (receive ? "receive" : "client") + ".mjs", receive ? "160000" : "500",
       "--open", ...(fund ? ["--fund"] : [])], { env, timeout: 25000 });
     let log = "";
-    child.stdout.on("data", data => { log += data; });
+    child.stdout.on("data", data => {
+      log += data;
+      if (onFunded && log.includes("WALLET fund saved")) {
+        onFunded(() => child.stdin.end("resume"));
+        onFunded = undefined;
+      }
+    });
     child.stderr.on("data", data => { log += data; });
-    child.on("close", code => resolve({ code, log, notes: existsSync(notes) ? readdirSync(notes) : [] }));
+    child.on("close", code => {
+      const files = existsSync(notes) ? readdirSync(notes) : [];
+      const bindings = files.map(file => {
+        const { rfqId, paymentHash, openRfq } = JSON.parse(readFileSync(join(notes, file)));
+        return { rfqId, paymentHash, solver: openRfq.solverPubkey, bid: openRfq.rankedBest };
+      });
+      resolve({ code, log, notes: files, bindings });
+    });
   });
+}
+
+function directedQuote(request, solver, send) {
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    type: "rfq_quote", v: 1, pair: request.pair, rfq_id: request.rfq_id,
+    from_amount: send ? 500 : "160000", to_amount: send ? "160000" : 350,
+    solver_pubkey: solver, valid_until: now + 900, refund_locktime: now + (send ? 33000 : 12000),
+    profile: {
+      evm_contract_address: V6, evm_chain_id: 8453, payment_hash: request.profile.payment_hash,
+      min_confirmations: 151, min_age_seconds: 30, lockup_address: "covenant",
+      receiver_pk_script: "5120" + "22".repeat(32), solver_refund_pk_script: "5120" + "22".repeat(32),
+      ...(send ? { evm_refund_address: "0x" + "11".repeat(20), evm_timeout_block: 78100000 }
+        : { evm_claim_address: "0x" + "11".repeat(20) }),
+    },
+  };
 }
 
 async function competition(t, direction, mutate = () => {}) {
@@ -139,19 +169,7 @@ async function competition(t, direction, mutate = () => {}) {
   const send = direction === "send";
   const pair = pairs[direction];
   const answer = (request, solver) => {
-    const now = Math.floor(Date.now() / 1000);
-    const quote = {
-      type: "rfq_quote", v: 1, pair: request.pair, rfq_id: request.rfq_id,
-      from_amount: send ? 500 : "160000", to_amount: send ? "160000" : 350,
-      solver_pubkey: solver, valid_until: now + 900, refund_locktime: now + (send ? 33000 : 12000),
-      profile: {
-        evm_contract_address: V6, evm_chain_id: 8453, payment_hash: request.profile.payment_hash,
-        min_confirmations: 151, min_age_seconds: 30, lockup_address: "covenant",
-        receiver_pk_script: "5120" + "22".repeat(32), solver_refund_pk_script: "5120" + "22".repeat(32),
-        ...(send ? { evm_refund_address: "0x" + "11".repeat(20), evm_timeout_block: 78100000 }
-          : { evm_claim_address: "0x" + "11".repeat(20) }),
-      },
-    };
+    const quote = directedQuote(request, solver, send);
     return mutate(quote) ?? quote;
   };
   const bidder = (value, { card, expired } = {}) => startStubOpenRfqBidder({
@@ -327,4 +345,98 @@ test("pinning chooses only that solver and reports signed refusals without falli
     assert.doesNotMatch(result.log, /WALLET/);
     assert.deepEqual(result.notes, []);
   }
+});
+
+test("two requesters bid on each other's simultaneous, identical opens and only close with their peer", pinned, async t => {
+  const local = await startLocalRelay();
+  const actors = [17, 35];
+  const bidders = await Promise.all(actors.map(actor => startStubOpenRfqBidder({
+    relayUrl: local.url, pair: PAIR, secretKey: new Uint8Array(32).fill(actor),
+    price: open => ({ ...stubPrice(open), to_amount: "160000" }),
+    answer: (request, solver) => directedQuote(request, solver, true),
+  })));
+  t.after(async () => { await Promise.all(bidders.map(b => b.close())); await local.close(); });
+  await Promise.all(bidders.map(b => b.ready));
+
+  const clients = await Promise.all(actors.map(actor =>
+    runClient(t, "send", "complete", local.url, { TEST_ACTOR: String(actor) })));
+  const proofs = clients.map(({ code, log }) => {
+    assert.equal(code, 0, log);
+    assert.deepEqual(log.match(/WALLET .*/g), ["WALLET fund saved", "WALLET claim-usdc saved"]);
+    return auction(log);
+  });
+  assert.ok(Math.max(...proofs.map(p => p.open.created_at)) < Math.min(...proofs.map(p => p.bidsUntil)));
+  assert.notEqual(proofs[0].open.payload.open_id, proofs[1].open.payload.open_id);
+  for (const i of [0, 1]) {
+    const own = bidders[i], peer = bidders[1 - i], proof = proofs[i];
+    assert.equal(proof.bids.length, 2);
+    for (const bidder of bidders) {
+      const event = bidder.published.find(e => e.id === proof.bids.find(b => b.solverPubkey === bidder.pubkey)?.id);
+      assert.deepEqual(event?.tags, [["p", proof.client.pubkey], ["e", proof.open.id]]);
+      assert.equal(proof.bids.find(b => b.id === event.id).openId, proof.open.payload.open_id);
+    }
+    assert.equal(proof.bids.find(b => b.solverPubkey === own.pubkey).checks.not_self, "refused");
+    assert.equal(proof.rankedBest, proof.bids.find(b => b.solverPubkey === peer.pubkey).id);
+    assert.equal(peer.directed.length, 1);
+    const [request] = peer.directed;
+    assert.equal(request.profile.client_refund_pubkey, own.pubkey);
+    assert.deepEqual(clients[i].bindings, [{
+      rfqId: request.rfq_id, paymentHash: request.profile.payment_hash, solver: peer.pubkey, bid: proof.rankedBest,
+    }]);
+  }
+  for (const field of ["rfqId", "paymentHash", "bid"])
+    assert.notEqual(clients[0].bindings[0][field], clients[1].bindings[0][field]);
+});
+
+test("an unanswered funding attempt waits for bids_until without a directed close, note or spend", pinned, async t => {
+  const local = await startLocalRelay();
+  t.after(() => local.close());
+  const { code, log, notes } = await runClient(t, "send", "complete", local.url);
+  assert.equal(code, 1, log);
+  const proof = auction(log);
+  assert.ok(proof.verifiedAt >= proof.bidsUntil);
+  assert.deepEqual(proof.bids, []);
+  assert.equal(proof.rankedBest, null);
+  assert.deepEqual(local.events().map(event => event.id), [proof.open.id]);
+  assert.match(log, /no eligible bid/);
+  assert.doesNotMatch(log, /WALLET/);
+  assert.deepEqual(notes, []);
+});
+
+test("at the cap the next auction is refused before spending while the funded client can still claim", pinned, async t => {
+  const { AdmissionControl } = await import(SOLVER_CHECKOUT + "/packages/solver-core/dist/core/admission.js");
+  const { rfqRefusalPayload } = await import(SOLVER_CHECKOUT + "/packages/solver-core/dist/core/rfqProtocol.js");
+  const admission = new AdmissionControl();
+  let committed = 0;
+  const local = await startLocalRelay();
+  const bidder = await startStubOpenRfqBidder({
+    relayUrl: local.url, pair: PAIR, price: open => ({ ...stubPrice(open), to_amount: "160000" }),
+    async answer(request, solver) {
+      const hold = await admission.reserve(request.amount, async () => committed, 500);
+      if (!hold) return rfqRefusalPayload(request.rfq_id, "provider_at_capacity");
+      committed += request.amount;
+      hold.release();
+      return directedQuote(request, solver, true);
+    },
+  });
+  t.after(async () => { await bidder.close(); await local.close(); });
+  await bidder.ready;
+  const funded = Promise.withResolvers();
+  const first = runClient(t, "send", "complete", local.url, {}, true, funded.resolve);
+  const resume = await Promise.race([funded.promise, first.then(result => assert.fail(result.log))]);
+  try {
+    assert.equal(committed, 500);
+    const refused = await runClient(t, "send", "complete", local.url);
+    assert.equal(refused.code, 1, refused.log);
+    assert.match(refused.log, /selected solver refused the request: exposure_cap/);
+    assert.doesNotMatch(refused.log, /WALLET/);
+    assert.deepEqual(refused.notes, []);
+    assert.equal(bidder.directed.length, 2);
+    assert.notEqual(bidder.directed[0].rfq_id, bidder.directed[1].rfq_id);
+    assert.equal(committed, 500);
+  } finally { resume(); }
+  const done = await first;
+  assert.equal(done.code, 0, done.log);
+  assert.deepEqual(done.log.match(/WALLET .*/g), ["WALLET fund saved", "WALLET claim-usdc saved"]);
+  assert.equal(done.bindings[0].paymentHash, bidder.directed[0].profile.payment_hash);
 });

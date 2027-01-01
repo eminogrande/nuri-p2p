@@ -37,6 +37,9 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, createWriteStream, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { basename } from 'node:path'
+import { createInterface } from 'node:readline'
+import { isDeepStrictEqual } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { ethers } from 'ethers'
 import { project, roundPeer } from './arkade-float-model.mjs'
@@ -49,7 +52,7 @@ const OPEN = process.argv.includes('--open')
 if (OPEN && !process.argv.includes('--fund') && process.env.DRY_RUN !== '1')
   throw new Error('use DRY_RUN=1 for preflight, or --open --fund for a live round')
 if (process.argv.includes('--fund') && !OPEN) throw new Error('--fund requires --open')
-const prefix = OPEN ? 'roundtrip-open-' + Date.now() : 'roundtrip'
+const prefix = OPEN ? `roundtrip-open-${Date.now()}-${process.pid}` : 'roundtrip'
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const WIRING_FILE = process.env.AGENTS_FILE ?? `${REPO}/scripts/arkade-agents.json`
@@ -209,7 +212,7 @@ const runClient = (round, dir, amount, clientName, solverName, env, onSpawn) => 
 
 // The note is written BEFORE any funds move. Watching it is the only place
 // where the quoted terms are visible before the round is committed.
-const watchNote = (dir, since, onNote) => {
+const watchNote = (dir, since, onNote, ownOpenId) => {
   const pattern = dir === 'send' ? /^arkade-swap-[0-9a-f]{12}\.json$/ : /^arkade-receive-[0-9a-f]{12}\.json$/
   const scan = () => {
     try {
@@ -218,7 +221,7 @@ const watchNote = (dir, since, onNote) => {
         const full = `${LIVE}/swaps/${f}`
         if (since.has(f)) continue
         const note = JSON.parse(readFileSync(full, 'utf8'))
-        if (OPEN && !note.openRfq) continue
+        if (OPEN && (!ownOpenId() || note.openRfq?.open?.id !== ownOpenId())) continue
         since.add(f)
         onNote(note, full)
       }
@@ -426,6 +429,18 @@ const main = async () => {
     // ---- watch the note: the quote terms, before the round is committed ---
     let aborted = null
     let childProc = null
+    // Both clients share the note and proof directories. The client prints
+    // its signed open before requesting a quote, even for identical amounts.
+    let openId
+    const onSpawn = child => {
+      childProc = child
+      if (!OPEN) return
+      createInterface({ input: child.stdout }).on('line', line => {
+        if (!line.startsWith('open RFQ {')) return
+        try { openId = JSON.parse(line.slice('open RFQ '.length)).open.id }
+        catch { /* no matching note means no successful round */ }
+      })
+    }
     const stopWatch = watchNote(dir, notesBefore, async (n, file) => {
       note = n
       noteFile = file
@@ -461,8 +476,8 @@ const main = async () => {
           try { process.kill(childProc.pid, 'SIGKILL') } catch { /* already gone */ }
         }
       }
-    })
-    const result = await runClient(round, dir, amount, clientName, solverName, env, (c) => { childProc = c })
+    }, () => openId)
+    const result = await runClient(round, dir, amount, clientName, solverName, env, onSpawn)
     stopWatch()
     record.clientLog = result.logFile.replace(LIVE, '<live repo>')
     record.clientExitCode = result.code
@@ -494,15 +509,18 @@ const main = async () => {
       break
     }
 
-    if (OPEN && (!note?.evmSwapKey || note.openRfq.solverPubkey !== openEnv.SOLVER_NOSTR_PUBKEY)) {
+    if (OPEN && (!note?.evmSwapKey || note.openRfq.rfqId !== note.rfqId ||
+        note.openRfq.solverPubkey !== openEnv.SOLVER_NOSTR_PUBKEY)) {
       await stopRound('missing or mismatched open RFQ note')
       break
     }
-    const newProofs = readdirSync(`${LIVE}/proofs`).filter((f) => !proofsBefore.has(f) && /arkade-(swap|receive)-[0-9a-f]{12}\.json$/.test(f))
+    const newProofs = readdirSync(`${LIVE}/proofs`).filter(f => !proofsBefore.has(f) &&
+      (OPEN ? f === basename(noteFile) : /arkade-(swap|receive)-[0-9a-f]{12}\.json$/.test(f)))
     if (newProofs.length !== 1) { await stopRound(`expected exactly one new swap proof, found ${JSON.stringify(newProofs)}`); break }
     proofsBefore.add(newProofs[0])
     const base = JSON.parse(readFileSync(`${LIVE}/proofs/${newProofs[0]}`, 'utf8'))
-    if (OPEN && (base.rfqId !== note.rfqId || base.paymentHash !== note.paymentHash || base.evmSwapKey !== note.evmSwapKey)) {
+    if (OPEN && (base.agent !== clientName || !isDeepStrictEqual(base.openRfq, note.openRfq) ||
+        base.rfqId !== note.rfqId || base.paymentHash !== note.paymentHash || base.evmSwapKey !== note.evmSwapKey)) {
       await stopRound('open proof differs from the recovery note')
       break
     }
