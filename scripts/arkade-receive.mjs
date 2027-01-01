@@ -32,9 +32,15 @@ const SOLVER_URL = process.env.SOLVER_URL ?? 'http://127.0.0.1:8899'
 // key it locks with. Nothing else about the run changes with the agent.
 const agentArg = process.argv.indexOf('--agent')
 const AGENT = (agentArg > -1 ? process.argv[agentArg + 1] : process.env.NURI_AGENT) ?? 'alice'
+// A friend on their own machine joins without editing this file: NURI_AGENT_ROLES
+// is a JSON object merged over the built-in map, e.g.
+//   NURI_AGENT_ROLES='{"dave":{"role":"dave","evmKey":"DAVE_EVM_KEY"}}'
+// Roles are Arkade identities in swaps/arkade.json; keys are EVM claim keys in
+// swaps/keys.json. The original alice/bob defaults are unchanged.
 const AGENTS = {
   alice: { role: 'client', evmKey: 'MAKER_EVM_KEY' },
   bob: { role: 'solver', evmKey: 'TAKER_EVM_KEY' },
+  ...(process.env.NURI_AGENT_ROLES ? JSON.parse(process.env.NURI_AGENT_ROLES) : {}),
 }
 const agent = AGENTS[AGENT]
 if (!agent) fail(`unknown agent ${AGENT}: use --agent ${Object.keys(AGENTS).join('|')}`)

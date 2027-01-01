@@ -73,6 +73,10 @@ verify its target. Set your own Base RPC and local order-margin policy.
 cd /root/arkade-solver
 ln -s /root/nuri-p2p/scripts/arkade-open-rfq.mjs nuri-open-rfq.mjs
 export SOLVER_CONFIG=/root/nuri-p2p/swaps/solver-alice.config.json
+# On your own machine also export:
+#   export NURI_REPO="$HOME/nuri-dave/nuri-p2p"       # the open-RFQ driver reads $NURI_REPO/swaps/arkade.json
+#   export ARKADE_SOLVER_DIR="$HOME/nuri-dave/arkade-solver"
+#   export NURI_AGENT_ROLES='{"dave":{"role":"dave","evmKey":"DAVE_EVM_KEY"}}'
 unset SOLVER_NOSTR_PUBKEY QUOTE_ONLY
 ```
 

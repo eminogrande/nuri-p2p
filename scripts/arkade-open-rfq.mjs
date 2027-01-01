@@ -122,7 +122,7 @@ export async function requestOpenQuote(request, { direction, role, deriveNostrId
   const minimum = units(floor);
   const p = request.profile;
   const amount = send ? BigInt(sats(request.amount)) : units(p.evm_amount);
-  const file = process.env.NURI_ARKADE_FILE ?? "/root/nuri-p2p/swaps/arkade.json";
+  const file = process.env.NURI_ARKADE_FILE ?? `${process.env.NURI_REPO ?? "/root/nuri-p2p"}/swaps/arkade.json`;
   const identity = deriveNostrIdentity(JSON.parse(readFileSync(file, "utf8"))[role].mnemonic, true);
   if (identity.pubkey !== (send ? p.client_refund_pubkey : p.payout_pubkey)) refuse("wrong RFQ wallet identity");
 
