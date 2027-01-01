@@ -1,0 +1,97 @@
+{
+ "what": "one real Arkade <-> EVM swap: arkade:BTC -> USDC on Base, both legs driven as one swap",
+ "agent": "dave",
+ "openRfq": {
+  "relay": "wss://nos.lol",
+  "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  "bidsUntil": 1798803331,
+  "verifiedAt": 1798803331,
+  "client": {
+   "pubkey": "47bf7d5814ba8819728f604375d1a18746d1a3342ebea585da11b69348a09d47"
+  },
+  "open": {
+   "id": "cc397de4709693838e66480e7476e17641ff6a8924231e43b4b6614157bbe283",
+   "created_at": 1798803306,
+   "tags": [
+    [
+     "t",
+     "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+    ]
+   ],
+   "payload": {
+    "v": 1,
+    "type": "rfq_open",
+    "open_id": "7c5c5c88f4f110430b2eb378795e703f75f2511e4703fcb1625ebb5ad6a2ca72",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amount_side": "from",
+    "amount": "330",
+    "bids_until": 1798803331
+   },
+   "checks": {
+    "signed": true,
+    "kind": true,
+    "fresh_key_is_author": true,
+    "no_recipient": true,
+    "topic_is_pair": true,
+    "content_is_rfq_open": true,
+    "no_secret_fields": true
+   }
+  },
+  "bids": [
+   {
+    "id": "86ed30e7d9db2f1275b587a804e0f891f0208b3d2bbdbf021ebc6d71f41a99a7",
+    "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+    "openId": "7c5c5c88f4f110430b2eb378795e703f75f2511e4703fcb1625ebb5ad6a2ca72",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amountSide": "from",
+    "fromAmount": "330",
+    "toAmount": "163145",
+    "validUntil": 1798803361,
+    "best": true,
+    "cardVerified": true,
+    "checks": {
+     "signature": "ok",
+     "kind_24859": "ok",
+     "author_is_bid_solver": "ok",
+     "p_tag_is_client_author": "ok",
+     "e_tag_is_open_event": "ok",
+     "payload_matches_parse": "ok",
+     "valid_until": "ok",
+     "card": "ok",
+     "not_self": "ok",
+     "requested_solver": "ok",
+     "minimum": "ok"
+    }
+   }
+  ],
+  "rankedBest": "86ed30e7d9db2f1275b587a804e0f891f0208b3d2bbdbf021ebc6d71f41a99a7",
+  "ok": true,
+  "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+  "minimum": "160000",
+  "rfqId": "6c99a9fdb404a81478014272a4bf98ed944e0d2331b71e4eb3346df9ed214cbd"
+ },
+ "rfqId": "6c99a9fdb404a81478014272a4bf98ed944e0d2331b71e4eb3346df9ed214cbd",
+ "paymentHash": "722260985fd455140e93e14dffd6760a316ef964b7aaf7fe33d599ee2b4779a2",
+ "client": {
+  "arkade": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameeyhjdhwzz8e4mu8cz9z0yk42erqplxpr6lhvdzdj8klxchg995qc7kpfx8",
+  "covenantAddress": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjamee8c3ajy3mrahgsjv5rrzjzq7kgeyswzqan65q2wuynhgeglprq8usjqr8c",
+  "pkScript": "51209f11ec891d8fb74424ca0c629081eb232483840ecf54029dc24ee8ca3e1180fc",
+  "fundTxid": "0774fe20ddf7681680a6bdb520dd32614c52e0ac7850253d7d7fe771602d47c5"
+ },
+ "solver": {
+  "pubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+  "evmRefundAddress": "0xce8a890f4abce10fcc8874171cd3f2956eed33fa"
+ },
+ "contract": {
+  "address": "0x12FF779f2DA1E4266E1CA024cBee3A230Cdae43B",
+  "version": 6
+ },
+ "amountSats": 330,
+ "amountTokenUnits": "163265",
+ "evmTimeoutBlock": 80485517,
+ "evmSwapKey": "0x6079fcf7f1476f664bf4219b873ab2db63f25a2b8e26ed9c340e337dab194f30",
+ "claimTx": "0x469832a167dd93f4128bc17cd6b2a2e48ee98cc849f893c7552bcbba5902815d",
+ "claimBlock": 78065020,
+ "note": "no preimage in this file: the recovery note in swaps/ holds it",
+ "at": "2027-01-01T11:36:53.932Z"
+}

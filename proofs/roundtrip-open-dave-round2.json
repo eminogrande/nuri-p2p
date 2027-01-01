@@ -1,0 +1,139 @@
+{
+ "round": 2,
+ "direction": "send",
+ "client": "dave",
+ "solver": "bob",
+ "status": "settled",
+ "what": "dave (second machine, emino-thinkpad) posts an open SEND request on wss://nos.lol; bob answers; both legs settle on mainnet",
+ "issue": "https://github.com/eminogrande/nuri-p2p/issues/31",
+ "relay": "wss://nos.lol",
+ "clientEnv": {
+  "NURI_OPEN_BIDS_SECONDS": 25,
+  "NURI_MIN_USDC_UNITS": 160000,
+  "NOSTR_RELAY": "wss://nos.lol",
+  "SOLVER_NOSTR_PUBKEY": null,
+  "signerPin": "none (open auction)",
+  "bidderStoppedForRun": "dave-bidder.service stopped 2027-01-01T11:34:44Z: dave requester identity == dave bidder pubkey ee3acc…81de, so bob's p-tagged quote would reach dave's bidder directed ingress, fail RfqStatusRequest schema and answer bob with a refusal. Guide rule: stop any other daemon for that wallet first."
+ },
+ "openRfq": {
+  "relay": "wss://nos.lol",
+  "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  "bidsUntil": 1798803331,
+  "verifiedAt": 1798803331,
+  "client": {
+   "pubkey": "47bf7d5814ba8819728f604375d1a18746d1a3342ebea585da11b69348a09d47"
+  },
+  "open": {
+   "id": "cc397de4709693838e66480e7476e17641ff6a8924231e43b4b6614157bbe283",
+   "created_at": 1798803306,
+   "tags": [
+    [
+     "t",
+     "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+    ]
+   ],
+   "payload": {
+    "v": 1,
+    "type": "rfq_open",
+    "open_id": "7c5c5c88f4f110430b2eb378795e703f75f2511e4703fcb1625ebb5ad6a2ca72",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amount_side": "from",
+    "amount": "330",
+    "bids_until": 1798803331
+   },
+   "checks": {
+    "signed": true,
+    "kind": true,
+    "fresh_key_is_author": true,
+    "no_recipient": true,
+    "topic_is_pair": true,
+    "content_is_rfq_open": true,
+    "no_secret_fields": true
+   }
+  },
+  "bids": [
+   {
+    "id": "86ed30e7d9db2f1275b587a804e0f891f0208b3d2bbdbf021ebc6d71f41a99a7",
+    "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+    "openId": "7c5c5c88f4f110430b2eb378795e703f75f2511e4703fcb1625ebb5ad6a2ca72",
+    "pair": "arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "amountSide": "from",
+    "fromAmount": "330",
+    "toAmount": "163145",
+    "validUntil": 1798803361,
+    "best": true,
+    "cardVerified": true,
+    "checks": {
+     "signature": "ok",
+     "kind_24859": "ok",
+     "author_is_bid_solver": "ok",
+     "p_tag_is_client_author": "ok",
+     "e_tag_is_open_event": "ok",
+     "payload_matches_parse": "ok",
+     "valid_until": "ok",
+     "card": "ok",
+     "not_self": "ok",
+     "requested_solver": "ok",
+     "minimum": "ok"
+    }
+   }
+  ],
+  "rankedBest": "86ed30e7d9db2f1275b587a804e0f891f0208b3d2bbdbf021ebc6d71f41a99a7",
+  "ok": true,
+  "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+  "minimum": "160000",
+  "rfqId": "6c99a9fdb404a81478014272a4bf98ed944e0d2331b71e4eb3346df9ed214cbd"
+ },
+ "quote": {
+  "toAmount": "163265",
+  "fromAmount": "330",
+  "evmTimeoutBlock": 80485517,
+  "minConfirmations": 151,
+  "minAgeSeconds": 30,
+  "refundLocktime": 1799415715,
+  "validUntil": 1798804231,
+  "solverPubkey": "807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732",
+  "evmRefundAddress": "0xce8a890f4abce10fcc8874171cd3f2956eed33fa"
+ },
+ "paymentHash": "722260985fd455140e93e14dffd6760a316ef964b7aaf7fe33d599ee2b4779a2",
+ "rfqId": "6c99a9fdb404a81478014272a4bf98ed944e0d2331b71e4eb3346df9ed214cbd",
+ "sats": 330,
+ "usdcUnits": "163265",
+ "swapKey": "0x6079fcf7f1476f664bf4219b873ab2db63f25a2b8e26ed9c340e337dab194f30",
+ "swapProof": "proofs/arkade-swap-722260985fd4.json",
+ "recoveryNote": "swaps/arkade-swap-722260985fd4.json (private; holds the preimage, not committed)",
+ "receipts": {
+  "daveArkadeCovenantFundingTxid": "0774fe20ddf7681680a6bdb520dd32614c52e0ac7850253d7d7fe771602d47c5",
+  "bobBaseLockTx": "0x309c72895ea30d79b5e4dc7ff7d387f414aa7fec33e33e30c4c20fc086193826",
+  "bobBaseLockBlock": 78064813,
+  "daveBaseClaimTx": "0x469832a167dd93f4128bc17cd6b2a2e48ee98cc849f893c7552bcbba5902815d",
+  "daveBaseClaimBlock": 78065020,
+  "daveBaseClaimGasUsed": 49956,
+  "usdcReceivedByDave": "163265 units (0.163265 USDC) verified in the claim receipt"
+ },
+ "arkade": {
+  "covenantAddress": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjamee8c3ajy3mrahgsjv5rrzjzq7kgeyswzqan65q2wuynhgeglprq8usjqr8c",
+  "solverClaimedArkade": true,
+  "clientVerified": "lockup spent — solver claimed Arkade. maker USDC 0.174874"
+ },
+ "balancesAfter": {
+  "arkadeAvailableSats": 700,
+  "baseUsdcUnits": 174874,
+  "baseEth": "0.000058815286560948"
+ },
+ "clientLog": [
+  "agent dave | arkade identity dave | evm key DAVE_EVM_KEY",
+  "client arkade ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameeyhjdhwzz8e4mu8cz9z0yk42erqplxpr6lhvdzdj8klxchg995qc7kpfx8 available 1030",
+  "open RFQ {\"relay\":\"wss://nos.lol\",\"pair\":\"arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"bidsUntil\":1798803331,\"verifiedAt\":1798803331,\"client\":{\"pubkey\":\"47bf7d5814ba8819728f604375d1a18746d1a3342ebea585da11b69348a09d47\"},\"open\":{\"id\":\"cc397de4709693838e66480e7476e17641ff6a8924231e43b4b6614157bbe283\",\"created_at\":1798803306,\"tags\":[[\"t\",\"arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\"]],\"payload\":{\"v\":1,\"type\":\"rfq_open\",\"open_id\":\"7c5c5c88f4f110430b2eb378795e703f75f2511e4703fcb1625ebb5ad6a2ca72\",\"pair\":\"arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"amount_side\":\"from\",\"amount\":\"330\",\"bids_until\":1798803331},\"checks\":{\"signed\":true,\"kind\":true,\"fresh_key_is_author\":true,\"no_recipient\":true,\"topic_is_pair\":true,\"content_is_rfq_open\":true,\"no_secret_fields\":true}},\"bids\":[{\"id\":\"86ed30e7d9db2f1275b587a804e0f891f0208b3d2bbdbf021ebc6d71f41a99a7\",\"solverPubkey\":\"807838da2c781f0bf468a92ceb12564e6418d4b23521c4099fda9cfd0a226732\",\"openId\":\"7c5c5c88f4f110430b2eb378795e703f75f2511e4703fcb1625ebb5ad6a2ca72\",\"pair\":\"arkade:bitcoin/slip44:0->eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"amountSide\":\"from\",\"fromAmount\":\"330\",\"toAmount\":\"163145\",\"validUntil\":1798803361,\"best\":true,\"cardVerified\":true,\"checks\":{\"signature\":\"ok\",\"kind_24859\":\"ok\",\"author_is_bid_solver\":\"ok\",\"p_tag_is_client_author\":\"ok\",\"e_tag_is_open_event\":\"ok\",\"payload_matches_parse\":\"ok\",\"valid_until\":\"ok\",\"card\":\"ok\",\"not_self\":\"ok\",\"requested_solver\":\"ok\",\"minimum\":\"ok\"}}],\"rankedBest\":\"86ed30e7d9db2f1275b587a804e0f891f0208b3d2bbdbf021ebc6d71f41a99a7\",\"ok\":true}",
+  "quote received for 163265 units for 330 sats, timeout block 80485517",
+  "covenant matches: ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjamee8c3ajy3mrahgsjv5rrzjzq7kgeyswzqan65q2wuynhgeglprq8usjqr8c",
+  "recovery note written before funding: /home/em/nuri-dave/nuri-p2p/swaps/arkade-swap-722260985fd4.json",
+  "funded 330 sats: 0774fe20ddf7681680a6bdb520dd32614c52e0ac7850253d7d7fe771602d47c5",
+  "waiting for the solver lock, depth and age... 0 s",
+  "claim tx 0x469832a167dd93f4128bc17cd6b2a2e48ee98cc849f893c7552bcbba5902815d",
+  "  waiting for the solver to claim the Arkade side... 0 s",
+  "lockup spent — solver claimed Arkade. maker USDC 0.174874",
+  "proof written"
+ ],
+ "completedAt": "2027-01-01T11:36:53.932Z"
+}
