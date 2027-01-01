@@ -1,0 +1,172 @@
+{
+  "what": "Dave joins from a second machine (emino-thinkpad) over the public relay only",
+  "issue": "https://github.com/eminogrande/nuri-p2p/issues/31",
+  "host": "emino-thinkpad (hostname emino), user em uid 1000, no root, no sudo",
+  "repoCommit": "e68a29792b61fac8deab0020616eff87fcb1d4e5",
+  "solverPin": "59e87dc080f0d9209e68dc65925e2411ed829353",
+  "pnpm": "10.25.0 (corepack)",
+  "node": "v22.24.0",
+  "forge": "1.11.0",
+  "dave": {
+    "baseAddress": "0x29256C755a2600EC24e284579Ed6b9D86c059033",
+    "arkadeAddress": "ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjameeyhjdhwzz8e4mu8cz9z0yk42erqplxpr6lhvdzdj8klxchg995qc7kpfx8",
+    "discoveryPubkey": "ee3acc27945c415af3a3b843861b217c30a449ab792f94773bd2f0ff2c3981de"
+  },
+  "funding": {
+    "baseUSDC": {
+      "units": 175000,
+      "tx": "0x714938a0d3bf09e4c98f232fc9d11cbeaa944786f77f383a4773e3bf8c65446a"
+    },
+    "baseETH": {
+      "wei": "60000000000000",
+      "tx": "0x1c6c7b8f53e7aaf0588a1e09d2401976d905b8451df3af3934aa165a0c8edbb7"
+    },
+    "arkade": {
+      "sats": 700,
+      "txid": "d2562b4a99b322f47842738b0baddc00ecb09a2823234651bef1bec96c0758cb"
+    }
+  },
+  "cardProof": {
+    "what": "N1b: a signed version-1 kind-38859 solver card carrying the Base USDC market, published to the configured relay and validated on a fresh read-back",
+    "at": "2027-01-01T01:26:43.525Z",
+    "relay": "wss://nos.lol",
+    "event": {
+      "id": "3eed35a4cb19b895a35512d5e947fc6932b2ae8b001ba0f5659cc14fb39ebb4e",
+      "kind": 38859,
+      "pubkey": "ee3acc27945c415af3a3b843861b217c30a449ab792f94773bd2f0ff2c3981de",
+      "created_at": 1798766801,
+      "tags": [
+        [
+          "d",
+          "bitcoin"
+        ]
+      ],
+      "sig": "513abdb9c16c0d8c31ad92cffc87d39b9109d76552567d717ecc0346a6586cd31cee981a34fe5f57c13a60055d3f0c93b87c9e6eef2d0268499372d4e112bda8"
+    },
+    "relayAccepted": true,
+    "relayOkMessage": "",
+    "signatureStatus": {
+      "nip01Event": "valid",
+      "cardBip340": "valid",
+      "discoveryKeyMatchesUpstreamDeriveNostrIdentity": true
+    },
+    "cardName": "nuri-dave",
+    "cardVersion": 1,
+    "cardSha256": "04358db738954dd78bdaa82a1113d3faa15647435730e6cf728e9a4632c2080c",
+    "network": "bitcoin",
+    "markets": [
+      {
+        "base_asset": "arkade:bitcoin/slip44:0",
+        "quote_asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+        "min_base_amount": "330",
+        "max_base_amount": "500",
+        "min_quote_amount": "10000",
+        "max_quote_amount": "300000",
+        "fee_bps": 0,
+        "price_feed": "https://api.coinbase.com/v2/prices/BTC-USD/spot"
+      }
+    ],
+    "checks": {
+      "nip01EventSignatureValid": true,
+      "eventAuthorIsDiscoveryPubkey": true,
+      "readBackEventIdMatchesPublished": true,
+      "kindIs38859": true,
+      "dTagIsNetwork": true,
+      "cardVersionIs1": true,
+      "cardDiscoveryPubkeyMatchesAuthor": true,
+      "cardBip340SignatureValid": true,
+      "cardDigestMatches": true,
+      "canonicalContentMatches": true,
+      "marketIsArkadeBtcToBaseUsdc": true
+    },
+    "card": {
+      "version": 1,
+      "name": "nuri-dave",
+      "discovery_pubkey": "ee3acc27945c415af3a3b843861b217c30a449ab792f94773bd2f0ff2c3981de",
+      "transports": {
+        "nostr": {
+          "relays": [
+            "wss://nos.lol"
+          ]
+        }
+      },
+      "markets": [
+        {
+          "base_asset": {
+            "id": "arkade:bitcoin/slip44:0",
+            "name": "Bitcoin",
+            "ticker": "BTC",
+            "decimals": 8
+          },
+          "quote_asset": {
+            "id": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "name": "USDC",
+            "ticker": "USDC",
+            "decimals": 6
+          },
+          "fee_bps": 0,
+          "price_feed": "https://api.coinbase.com/v2/prices/BTC-USD/spot",
+          "price_feed_schema": {
+            "type": "json",
+            "price_path": "/data/amount"
+          },
+          "price_decimals": 2,
+          "min_base_amount": "330",
+          "max_base_amount": "500",
+          "min_quote_amount": "10000",
+          "max_quote_amount": "300000"
+        }
+      ],
+      "sig": "ee539ccc37e1da0c1ef6c343022d94d07c39f39a673151534988c51358ba1d999624b355fe89d8cd25de6d5254aaebd23b14ba657cace8182293afff8cc8a8b0"
+    },
+    "source": {
+      "script": "scripts/publish-solver-card.mjs",
+      "builder": "intent-solver@59e87dc packages/solver-core/src/core/registryCard.ts (built output imported, unmodified)",
+      "config": "/home/em/nuri-dave/nuri-p2p/swaps/solver-dave.config.json"
+    },
+    "note": "Read back from this relay on a fresh connection. This does not establish availability on any other relay."
+  },
+  "relayEvidence": {
+    "relay": "wss://nos.lol",
+    "bidderStartup": "relay ingress open (outbound only, nostr) to wss://nos.lol as ee3acc27945c415af3a3b843861b217c30a449ab792f94773bd2f0ff2c3981de; open-RFQ bidding on, capped at 30 bids/min",
+    "publicRoundTrip": "A wallet-free open request (330 sats) from dave's machine on nos.lol was answered by dave's live bidder: 1 bid, solverPubkey ee3acc27945c415af3a3b843861b217c30a449ab792f94773bd2f0ff2c3981de, to_amount 162798 units. Proves the public-relay path works from the second machine.",
+    "selfBidExclusion": "Dave's own funded-direction open SEND request (330 sats, no signer pin) drew only his own bid (162837 units); self-bids excluded; rankedBest=null; clean refusal 'no eligible bid for the requested market, solver and minimum' before any directed request, note or wallet action.",
+    "noAnswer": "A wallet-free open request on a loopback relay with no bidder produced a signed kind 24860, zero bids, rankedBest=null, clean stop 'no bid arrived before bids_until'."
+  },
+  "negativeChecks": {
+    "wrongSignerAndBelowFloor": "test/arkade-open-rfq-driver.test.mjs: 'a below-floor bid and a higher bid from the wrong signer cannot open a directed request' — PASS on emino-thinkpad",
+    "goodBidStillSettles": "test/arkade-open-rfq-driver.test.mjs: 'the good bid still settles alongside an under-floor, wrong-signer and expired bid' — PASS"
+  },
+  "suites": {
+    "focused": {
+      "pass": 107,
+      "fail": 0,
+      "skip": 0,
+      "cmd": "node --test --test-concurrency=1 test/arkade-*.test.mjs test/evm-htlc.test.mjs (ARKADE_SOLVER_DIR set)"
+    },
+    "fullNode": {
+      "pass": 202,
+      "fail": 2,
+      "skip": 0,
+      "note": "2 failures are mempool.space signet unreachable from this network (curl times out); not a regression. Everything the drill uses is reachable."
+    },
+    "forge": {
+      "pass": 10,
+      "fail": 0,
+      "skip": 0
+    },
+    "note": "The client and open-RFQ driver tests use 10s child-process timeouts with polling loops and are timing-sensitive. Under heavy machine load (this box reached loadavg ~80 from an unrelated process) they can exceed the timeout and flake. This was verified NOT to be a regression: with my changes stashed, the baseline driver suite also failed (11/13), and my branch scored 12/13. Clean runs (lower load): focused 107/107, full 202/204 (2 signet), Forge 10/10."
+  },
+  "rounds": {
+    "round1_daveAnswersAlice": "BLOCKED — requires alice on the other host to post a funded open request on nos.lol pinning dave. dave's bidder was live and ready for ~45 min; no request arrived.",
+    "round2_davePostsOtherAnswers": "BLOCKED — dave posted an open request on nos.lol; none of alice/bob/carol bid (only dave's own self-bid, excluded). Requires at least one of the other host's agents to bid on nos.lol."
+  },
+  "guideGapsFixed": [
+    "Hardcoded /root/nuri-p2p and /root/arkade-solver paths and env -i HOME=/root block a non-root stranger; added scripts/arkade-install.mjs to rewrite the repo root into the installed clients, sources keep /root default for tests.",
+    "--agent only accepted alice/bob; added NURI_AGENT_ROLES JSON merge so a stranger selects their own identity+EVM key.",
+    "requestOpenQuote read /root/nuri-p2p/swaps/arkade.json unconditionally; now honours NURI_REPO.",
+    "pnpm pin 10.25.0 not enforced in the stranger path; added corepack prepare step.",
+    "Foundry / forge test (10 tests) never mentioned; added foundryup + git submodule update steps."
+  ],
+  "at": "2027-01-01T09:03:04.718Z"
+}

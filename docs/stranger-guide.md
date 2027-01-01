@@ -22,6 +22,88 @@ and local cards. A send preview needs spendable sats. The daemon can move funds,
 After setup, [start Bob's solver](#answer-a-request-as-bob) first. Then
 [ask as Alice](#request-a-quote-as-alice) or [test a solver card](#join-the-group).
 
+## Join from your own machine (a friend, no root)
+
+Use this route if you are **not** on the original host and do **not** have root —
+a friend joining from their own laptop. It is the Carol path below with three changes
+that a non-root stranger needs, discovered when dave joined from a second machine
+(issue #31). The funded drill in the Carol section still assumes root and `/root/...`
+paths; on your own machine use `$HOME`-relative paths instead.
+
+**Prerequisites.** Node 22 (>= 22.6), npm, git, GNU coreutils, grep, `cmp` (diffutils),
+Python 3, make and a C++ compiler for the native SQLite build. Keep the clock synced.
+
+1. **Pin pnpm.** The solver pins `pnpm@10.25.0`. Your system pnpm may be newer; do not
+   stop on the mismatch, install the pinned one instead:
+
+   ```bash
+   corepack prepare pnpm@10.25.0 --activate   # Node 22 ships corepack
+   pnpm --version                              # must print 10.25.0
+   ```
+
+2. **Pick your own directories.** Use `$HOME`, not `/root`. Example for a friend `dave`:
+
+   ```bash
+   export NURI="$HOME/nuri-dave/nuri-p2p"
+   export ARKADE_SOLVER_DIR="$HOME/nuri-dave/arkade-solver"
+   mkdir -m 700 "$(dirname "$NURI")"
+   ```
+
+   Then follow the Carol clone/build block below, substituting these paths. Do **not**
+   run the `env -i HOME=/root …` line — that is only for the original root host.
+
+3. **Install the clients with the repo root rewritten.** The tracked client scripts
+   hardcode `/root/nuri-p2p/...` so the original host and the test loader are untouched.
+   On your machine install them through the helper, which rewrites that prefix to your
+   checkout in the **installed copies only** (the sources stay as-is):
+
+   ```bash
+   cd "$NURI"
+   node scripts/arkade-install.mjs     # uses $ARKADE_SOLVER_DIR and this repo's location
+   ```
+
+   It installs `nuri-arkade.mjs`, `nuri-swap.mjs`, `nuri-receive.mjs` and links
+   `nuri-open-rfq.mjs`. Verify each installed copy differs from its source only on the
+   repo-root lines:
+
+   ```bash
+   for p in arkade-wallets:nuri-arkade arkade-client:nuri-swap arkade-receive:nuri-receive; do
+     diff <(sed "s|$NURI|/root/nuri-p2p|g" "$ARKADE_SOLVER_DIR/${p##*:}.mjs") "$NURI/scripts/${p%%:*}.mjs" \
+       && echo "${p##*:}: only the repo root differs"
+   done
+   ```
+
+4. **Select your own agent.** `--agent` knows `alice` and `bob` by default. Add yourself
+   without editing any script via `NURI_AGENT_ROLES` (a JSON object merged over the map).
+   For dave, whose Arkade identity role is `dave` and EVM claim key is `DAVE_EVM_KEY`:
+
+   ```bash
+   export NURI_REPO="$NURI"
+   export NURI_AGENT_ROLES='{"dave":{"role":"dave","evmKey":"DAVE_EVM_KEY"}}'
+   ```
+
+   Put your Arkade mnemonic under that role in `swaps/arkade.json` and your EVM key under
+   that key name in `swaps/keys.json` (the same secrets your solver config already holds).
+   Set `NURI_REPO` in **every** terminal that runs a client; it points the open-RFQ driver
+   at your `swaps/arkade.json`. `ARKADE_SOLVER_DIR` must also be set so the driver resolves
+   the pinned SDK.
+
+5. **Foundry (the 10 contract tests).** The issue's suite gate includes `forge test`.
+   Install Foundry and the git submodules once:
+
+   ```bash
+   curl -L https://foundry.paradigm.xyz | bash
+   export PATH="$PATH:$HOME/.config/.foundry/bin"   # or $HOME/.foundry/bin on older installs
+   foundryup
+   cd "$NURI" && git submodule update --init --recursive
+   forge test    # expect 10 passed, 0 failed
+   ```
+
+Everything else — wallet creation, funding, the card publisher, the relay-mode bidder,
+and the open-request flow — is identical to the Carol path below and to
+[open requests](open-rfq.md). On your own machine you reach the other participants
+**only** over the shared `wss://` relay; there is no HTTP, tunnel or shared filesystem.
+
 ## Join as a new solver on an existing host
 
 Use this route for **Carol**, a third solver with her own files and no existing
@@ -73,15 +155,17 @@ Install and compare the current files, including the open request link.
 The solver only bids and settles. The installed requester scripts still use
 the original host's Alice and Bob paths. Never run one as Carol.
 
+The helper installs the three clients and rewrites the tracked `/root/nuri-p2p`
+prefix to your checkout (`$NURI`) in the **installed copies only**. The sources keep
+the historical default so the test loader and the original host are unaffected. This
+works both for Carol (`$NURI=/root/nuri-carol/nuri-p2p`) and for a non-root friend
+(see [Join from your own machine](#join-from-your-own-machine-a-friend-no-root)).
+Remember `--agent` still selects `alice`/`bob` unless you add yourself with
+`NURI_AGENT_ROLES`; as a solver-only install you never run the requester clients.
+
 ```bash
 cd "$NURI"
-cp scripts/arkade-wallets.mjs "$ARKADE_SOLVER_DIR/nuri-arkade.mjs"
-cp scripts/arkade-client.mjs "$ARKADE_SOLVER_DIR/nuri-swap.mjs"
-cp scripts/arkade-receive.mjs "$ARKADE_SOLVER_DIR/nuri-receive.mjs"
-ln -s "$NURI/scripts/arkade-open-rfq.mjs" "$ARKADE_SOLVER_DIR/nuri-open-rfq.mjs"
-cmp scripts/arkade-wallets.mjs "$ARKADE_SOLVER_DIR/nuri-arkade.mjs"
-cmp scripts/arkade-client.mjs "$ARKADE_SOLVER_DIR/nuri-swap.mjs"
-cmp scripts/arkade-receive.mjs "$ARKADE_SOLVER_DIR/nuri-receive.mjs"
+node scripts/arkade-install.mjs
 test "$(readlink -f "$ARKADE_SOLVER_DIR/nuri-open-rfq.mjs")" = "$NURI/scripts/arkade-open-rfq.mjs"
 echo 'Three installed copies and open RFQ link OK'
 ```
